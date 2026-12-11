@@ -1,0 +1,327 @@
+/**
+ * 校務平台前端 - 核心 (core.js)
+ * 負責：登入／啟用、首頁（功能入口）、個人資料、人員管理、系統管理、共用工具，
+ * 以及「模組」的註冊機制。各項功能（例如圖書借閱）是 js/modules/ 底下各自獨立的檔案。
+ * 新增功能的方法請看《擴充指南》。
+ */
+(function () {
+'use strict';
+var CFG = window.APP_CONFIG || {};
+var ROLE = { 0: '管理者', 1: '後台管理員', 2: '使用者', 9: '無帳號借閱人' };
+var S = { token: null, user: null, settings: { SchoolName: '校務平台', Classes: [] }, modules: [], view: 'home', mod: null, tab: null, lastTab: {},
+  users: null, cfg: null, pq: '', peopleF: '' };
+var MODS = {};
+var $ = function (s, r) { return (r || document).querySelector(s); };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+var isStaff = function () { return S.user && S.user.Role <= 1; }, isAdmin = function () { return S.user && S.user.Role === 0; };
+
+// ───────── 與後端溝通 ─────────
+function api(action, params) {
+  var payload = JSON.stringify({ action: action, token: S.token, params: params || {} });
+  if (!CFG.API_URL) return Promise.reject(new Error('網頁尚未設定後台網址（js/config.js 的 API_URL）'));
+  return fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: payload, redirect: 'follow' })
+    .then(function (r) { return r.json(); }, function () { throw new Error('連線失敗，請檢查網路後再試'); })
+    .then(function (o) {
+      if (o && o.ok) return o.data;
+      var e = new Error((o && o.error) || '伺服器回應異常'); e.code = o && o.code; throw e;
+    }, function (e) { throw (e instanceof SyntaxError ? new Error('伺服器回應格式錯誤，請稍後再試') : e); });
+}
+var busyN = 0;
+function busy(on) { busyN += on ? 1 : -1; $('#bar').classList.toggle('on', busyN > 0); }
+function toast(msg, kind) { var d = document.createElement('div'); if (kind === 'err') d.className = 'err'; d.textContent = msg; $('#toast').appendChild(d); setTimeout(function () { d.remove(); }, kind === 'err' ? 5200 : 3200); }
+function call(action, params) {
+  busy(true);
+  return api(action, params).then(function (d) { if (d && d.message) toast(d.message); return d; }, function (e) {
+    if (e.code === 'AUTH') { S.token = null; S.user = null; store('tok', null); renderLogin(); toast(e.message, 'err'); }
+    else if (e.code !== 'HOLD') toast(e.message, 'err');
+    throw e;
+  }).then(function (d) { busy(false); return d; }, function (e) { busy(false); throw e; });
+}
+var modalActs = {};
+function openModal(html, acts) { modalActs = acts || {}; $('#modal-root').innerHTML = '<div class="modal-bg" data-bg="1"><div class="modal" role="dialog" aria-modal="true">' + html + '</div></div>'; var f = $('#modal-root input,#modal-root select'); if (f && !/Mobi/i.test(navigator.userAgent)) f.focus(); }
+function closeModal() { $('#modal-root').innerHTML = ''; modalActs = {}; }
+function ask(msg, okText) {
+  return new Promise(function (res) {
+    openModal('<h3>請確認</h3><p>' + esc(msg) + '</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" data-act="mcancel">取消</button><button class="btn" data-act="mok">' + esc(okText || '確定') + '</button></div>',
+      { mcancel: function () { closeModal(); res(false); }, mok: function () { closeModal(); res(true); } });
+  });
+}
+
+// ───────── 共用元件（模組也可使用） ─────────
+function field(label, name, val, o) {
+  o = o || {}; var req = o.req ? '<em>*</em>' : '', inner;
+  if (o.type === 'select') inner = '<select name="' + name + '"' + (o.req ? ' required' : '') + '>' + o.options.map(function (x) { var v = Array.isArray(x) ? x[0] : x, t = Array.isArray(x) ? x[1] : x; return '<option value="' + esc(v) + '"' + (String(v) === String(val) ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>';
+  else if (o.type === 'textarea') inner = '<textarea name="' + name + '">' + esc(val) + '</textarea>';
+  else inner = '<input name="' + name + '" type="' + (o.type || 'text') + '" value="' + esc(val) + '"' + (o.req ? ' required' : '') + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.ac ? ' autocomplete="' + o.ac + '"' : '') + (o.max ? ' maxlength="' + o.max + '"' : '') + (o.inputmode ? ' inputmode="' + o.inputmode + '"' : '') + (o.min !== undefined && o.min !== null ? ' min="' + o.min + '"' : '') + (o.maxn !== undefined && o.maxn !== null ? ' max="' + o.maxn + '"' : '') + '>';
+  return '<label class="f"><span>' + esc(label) + req + '</span>' + inner + (o.hint ? '<div class="muted" style="margin-top:3px">' + esc(o.hint) + '</div>' : '') + '</label>';
+}
+function classSelect(name, val, req) {
+  var cls = (S.settings && S.settings.Classes) || [];
+  return field('所在班級', name, val || '', { type: 'select', options: [['', req ? '請選擇' : '（無／行政人員）']].concat(cls.map(function (c) { return [c, c]; })) });
+}
+function formData(form) { var o = {}; new FormData(form).forEach(function (v, k) { o[k] = v; }); return o; }
+function emptyMsg(t) { return '<div class="empty">' + esc(t) + '</div>'; }
+function parseCSV(text) {
+  text = text.replace(/^﻿/, ''); var first = text.split(/\r?\n/)[0] || '', delim = first.indexOf('\t') >= 0 ? '\t' : ',';
+  var rows = [], row = [], cur = '', q = false;
+  for (var i = 0; i < text.length; i++) {
+    var c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true; else if (c === delim) { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); cur = ''; if (row.some(function (x) { return x.trim() !== ''; })) rows.push(row); row = []; }
+    else cur += c;
+  }
+  row.push(cur); if (row.some(function (x) { return x.trim() !== ''; })) rows.push(row);
+  return rows;
+}
+function decodeBuf(buf) { try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { try { return new TextDecoder('big5').decode(buf); } catch (e2) { return new TextDecoder('utf-8').decode(buf); } } }
+
+// ───────── 模組註冊 ─────────
+/* 模組格式：
+   App.registerModule({
+     id: 'library',                          // 與後端模組代號相同
+     tabs: function (user) { return [{ id: 'x', label: '📖 名稱' }]; },
+     load: async function (tab) {},          // 進入分頁前先載入資料
+     render: function (tab) { return '<html>'; },
+     mount: function (tab) {},               // 畫面畫好之後（選用）
+     badge: function (tab) { return 0; },    // 分頁上的紅色數字（選用）
+     actions: { name: function (el) {} },    // 對應 data-act="name"
+     submits: { name: function (form) {} },  // 對應 data-submit="name"
+     onInput: function (e) {}, onChange: function (e) {}   // 輸入與選單事件（選用）
+   }); */
+function registerModule(m) { MODS[m.id] = m; }
+
+// ───────── 登入 / 啟用 ─────────
+function brandHero() { return '<div class="hero"><div class="logo">📚</div><h1>' + esc(S.settings.SchoolName) + '</h1></div>'; }
+function renderLogin(msg) {
+  closeModal(); document.title = S.settings.SchoolName;
+  $('#app').innerHTML = '<div class="wrap"><div class="login">' + brandHero() + '<form class="card" data-submit="login" autocomplete="on">' +
+    (msg ? '<div class="note bad" style="margin-bottom:12px">' + esc(msg) + '</div>' : '') +
+    field('帳號', 'loginName', '', { req: true, ac: 'username', max: 20 }) + field('密碼', 'password', '', { type: 'password', req: true, ac: 'current-password' }) +
+    '<button class="btn" style="width:100%">登入</button>' +
+    '<p style="text-align:center;margin:14px 0 0"><button type="button" class="btn link" data-act="toActivate">第一次使用或忘記密碼？用「啟用碼」設定</button></p></form></div></div>';
+}
+function renderActivate1() {
+  $('#app').innerHTML = '<div class="wrap"><div class="login">' + brandHero() + '<form class="card" data-submit="checkCode"><h3>輸入啟用碼</h3><p class="muted" style="margin-top:0">啟用碼由管理者提供（例如 AB12-CD34）。第一次使用或忘記密碼時，都用它來設定新密碼。</p>' +
+    field('啟用碼', 'code', '', { req: true, max: 12, ph: 'XXXX-XXXX' }) + '<button class="btn" style="width:100%">下一步</button><p style="text-align:center;margin:14px 0 0"><button type="button" class="btn link" data-act="toLogin">回登入頁</button></p></form></div></div>';
+}
+function renderActivate2(info, code) {
+  S.settings = info.settings;
+  $('#app').innerHTML = '<div class="wrap"><div class="login">' + brandHero() + '<form class="card" data-submit="activate"><input type="hidden" name="code" value="' + esc(code) + '"><h3>設定帳號與密碼</h3>' +
+    (info.needLoginName ? field('登入帳號（自己取，之後登入用）', 'loginName', '', { req: true, max: 20, ac: 'username', hint: '3~20 個英文字母、數字、. _ -' }) : '<div class="note" style="margin-bottom:12px">登入帳號：<b>' + esc(info.loginName) + '</b></div>') +
+    field('新密碼', 'password', '', { type: 'password', req: true, ac: 'new-password', hint: '至少 8 個字元，需包含英文字母與數字' }) +
+    '<div class="sectitle" style="margin-top:6px">基本資料</div>' +
+    field('姓名', 'Name', info.Name === '管理者' ? '' : info.Name, { req: true, max: 30 }) + classSelect('Class', info.Class, true) +
+    field('聯絡信箱（逾期提醒與通知會寄到這裡）', 'Email', info.Email, { type: 'email', req: true, ac: 'email' }) + field('聯絡電話（選填）', 'Phone', info.Phone, { type: 'tel', inputmode: 'tel' }) +
+    '<button class="btn" style="width:100%">完成設定並登入</button></form></div></div>';
+}
+
+// ───────── 外框、導覽、首頁 ─────────
+function renderShell() {
+  document.title = S.settings.SchoolName;
+  var nav = [['home', '🏠 首頁'], ['profile', '🙂 個人資料']];
+  if (isStaff()) nav.push(['people', '👥 人員']);
+  if (isAdmin()) nav.push(['admin', '⚙️ 系統管理']);
+  function nb(x) { var on = S.view === x[0]; return '<button class="tab' + (on ? ' on' : '') + '" data-nav="' + x[0] + '">' + esc(x[1]) + '</button>'; }
+  var sub = '';
+  if (S.mod) {
+    var m = S.mod, info = S.modules.filter(function (x) { return x.id === m.id; })[0] || {};
+    sub = '<nav class="tabs sub"><div class="wrap"><span class="modname">' + esc((info.icon || '') + ' ' + (info.name || m.id)) + '</span>' + m.tabs(S.user).map(function (t) {
+      var b = m.badge ? m.badge(t.id) : 0;
+      return '<button class="tab' + (S.tab === t.id ? ' on' : '') + '" data-tab="' + esc(t.id) + '">' + esc(t.label) + (b ? '<span class="badge">' + b + '</span>' : '') + '</button>';
+    }).join('') + '</div></nav>';
+  }
+  $('#app').innerHTML = '<header class="top"><div class="wrap"><div class="brand" data-nav="home"><div class="logo">📚</div><span class="t">' + esc(S.settings.SchoolName) + '</span></div>' +
+    '<div class="who"><span><b>' + esc(S.user.Name) + '</b> · ' + esc(ROLE[S.user.Role]) + '</span><button class="btn ghost sm" data-act="logout">登出</button></div></div></header>' +
+    '<nav class="tabs"><div class="wrap">' + nav.map(nb).join('') + '</div></nav>' + sub + '<main><div class="wrap" id="view"></div></main>';
+}
+function viewHome() {
+  var cards = S.modules.filter(function (m) { return MODS[m.id]; });
+  return '<div class="hello"><h2>👋 ' + esc(S.user.Name) + '，您好！</h2><div class="muted">請選擇要使用的功能</div></div>' +
+    (cards.length ? '<div class="mods">' + cards.map(function (m) {
+      return '<button class="modcard" data-mod="' + esc(m.id) + '"><div class="ic">' + esc(m.icon) + '</div><div class="nm">' + esc(m.name) + '</div><div class="ds">' + esc(m.desc) + '</div></button>';
+    }).join('') + '</div>' : emptyMsg('目前沒有開放給您的功能，請洽管理者'));
+}
+async function go(view, tab) {
+  S.view = view; closeModal();
+  if (view.indexOf('mod:') === 0) {
+    var m = MODS[view.slice(4)];
+    if (!m) { toast('這個功能尚未安裝在網頁上', 'err'); return go('home'); }
+    S.mod = m; var tabs = m.tabs(S.user), ids = tabs.map(function (t) { return t.id; });
+    S.tab = tab || (ids.indexOf(S.lastTab[m.id]) >= 0 ? S.lastTab[m.id] : ids[0]); S.lastTab[m.id] = S.tab;
+  } else { S.mod = null; S.tab = null; }
+  renderShell(); $('#view').innerHTML = '<div class="empty">載入中…</div>';
+  try { await loadCurrent(); } catch (e) { if (e.code === 'AUTH') return; $('#view').innerHTML = emptyMsg('載入失敗：' + e.message); return; }
+  renderShell(); renderView(); window.scrollTo(0, 0);
+}
+async function loadCurrent() {
+  if (S.view === 'people') S.users = (await call('users')).users;
+  else if (S.view === 'admin') S.cfg = await call('getSettings');
+  else if (S.mod && S.mod.load) await S.mod.load(S.tab);
+}
+function renderView() {
+  var v = $('#view'); if (!v) return;
+  if (S.mod) { v.innerHTML = S.mod.render(S.tab); if (S.mod.mount) S.mod.mount(S.tab); return; }
+  var m = { home: viewHome, profile: viewProfile, people: viewPeople, admin: viewAdmin };
+  v.innerHTML = m[S.view]();
+}
+async function refresh() { try { await loadCurrent(); } catch (e) { return; } renderShell(); renderView(); }
+async function enter(data) {
+  S.token = data.token || S.token; S.user = data.user; S.settings = data.settings; S.modules = data.modules || []; store('tok', S.token);
+  await go('home');
+}
+
+// ───────── 個人資料 ─────────
+function viewProfile() {
+  var u = S.user;
+  return '<form class="card" data-submit="saveProfile"><h3>我的資料</h3><dl class="kv" style="margin:0 0 14px"><dt>登入帳號</dt><dd>' + esc(u.LoginName) + '</dd><dt>身分</dt><dd>' + esc(ROLE[u.Role]) + '</dd></dl>' +
+    '<div class="grid2">' + field('姓名', 'Name', u.Name, { req: true, max: 30 }) + classSelect('Class', u.Class, false) + field('聯絡信箱', 'Email', u.Email, { type: 'email', req: true, ac: 'email', hint: '逾期提醒與通知會寄到這個信箱' }) + field('聯絡電話（選填）', 'Phone', u.Phone, { type: 'tel', inputmode: 'tel' }) + '</div>' +
+    '<button class="btn">儲存</button></form>' +
+    '<form class="card" data-submit="changePw"><h3>修改密碼</h3><div class="grid2">' + field('目前的密碼', 'oldPassword', '', { type: 'password', req: true, ac: 'current-password' }) + field('新密碼', 'newPassword', '', { type: 'password', req: true, ac: 'new-password', hint: '至少 8 個字元，需包含英文字母與數字' }) + '</div><button class="btn">更新密碼</button></form>';
+}
+
+// ───────── 人員（後台管理員以上） ─────────
+function viewPeople() {
+  var rows = S.users.filter(function (u) { return (!S.peopleF || String(u.Role) === S.peopleF) && (!S.pq || [u.Name, u.Class, u.Email, u.LoginName].join(' ').toLowerCase().indexOf(S.pq.toLowerCase()) >= 0); });
+  return '<div class="toolbar" style="grid-template-columns:2fr 1fr auto"><input id="pq" type="search" placeholder="搜尋姓名、班級、信箱" value="' + esc(S.pq) + '"><select id="pf"><option value="">全部身分</option>' + [0, 1, 2, 9].map(function (r) { return '<option value="' + r + '"' + (S.peopleF === String(r) ? ' selected' : '') + '>' + ROLE[r] + '</option>'; }).join('') + '</select><button class="btn" data-act="newUser">＋ 新增</button></div>' +
+    '<div class="muted" style="margin:0 2px 10px">共 ' + rows.length + ' 人</div>' + (rows.length ? rows.map(function (u) {
+      var st = !u.Active ? '<span class="chip st-other">已停用</span>' : u.Paused ? '<span class="chip st-逾期">⏸ 暫停借書</span>' : (u.Role !== 9 && !u.HasPassword ? '<span class="chip st-預約中">' + (u.CodePending ? '待啟用' : '啟用碼過期') + '</span>' : '');
+      var meta = [u.Class && '<span>' + esc(u.Class) + '</span>', u.Email && '<span>' + esc(u.Email) + '</span>', u.Phone && '<span>' + esc(u.Phone) + '</span>'].filter(Boolean).join('');
+      return '<div class="card"><div class="loanrow"><div class="grow"><div style="font-weight:700;font-size:18px">' + esc(u.Name) + '</div>' +
+        '<div class="meta"><span>' + esc(ROLE[u.Role]) + '</span>' + (u.LoginName ? '<span>帳號 ' + esc(u.LoginName) + '</span>' : '') + (u.Note ? '<span>' + esc(u.Note) + '</span>' : '') + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + '</div>' + st + '</div>' +
+        '<div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="editUser" data-id="' + esc(u.UserID) + '">編輯</button>' +
+        (isStaff() && (isAdmin() || u.Role >= 2) && u.Role !== 9 ? '<button class="btn ghost sm" data-act="resetCode" data-id="' + esc(u.UserID) + '">' + (u.HasPassword ? '重設密碼' : '重發啟用碼') + '</button>' : '') + '</div></div>';
+    }).join('') : emptyMsg('找不到符合的人員'));
+}
+function userForm(u) {
+  var admin = isAdmin(), isNew = !u; u = u || { Role: 2, Active: true };
+  if (!isNew && !admin && u.Role <= 1) { toast('沒有權限修改管理人員', 'err'); return; }
+  var roleSel = '';
+  if (isNew && !admin) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者（老師、職員，可登入）'], [9, '無帳號借閱人（家長、小朋友，不能登入）']] });
+  else if (isNew && admin) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者（老師、職員，可登入）'], [1, '後台管理員（可登入）'], [9, '無帳號借閱人（家長、小朋友，不能登入）']] });
+  else if (!isNew && u.Role === 2 && !admin && u.UserID !== S.user.UserID) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者'], [1, '後台管理員（可處理借還、續借、管理人員）']] });
+  else if (!isNew && admin && u.Role !== 9 && u.UserID !== S.user.UserID) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者'], [1, '後台管理員']] });
+  var info = isNew ? '<div class="note" style="margin-bottom:12px">建立「使用者」後會產生啟用碼，請交給本人自行設定帳號密碼；「無帳號借閱人」（家長、小朋友）由後台代為登記，不需要啟用碼。</div>' : '';
+  openModal('<h3>' + (isNew ? '新增人員' : '編輯 ' + esc(u.Name)) + '</h3>' + info + '<form data-submit="saveUser"><input type="hidden" name="UserID" value="' + esc(u.UserID || '') + '">' + roleSel +
+    '<div class="grid2">' + field('姓名', 'Name', u.Name || '', { req: true, max: 30 }) + classSelect('Class', u.Class, false) + field('聯絡信箱', 'Email', u.Email || '', { type: 'email' }) + field('聯絡電話', 'Phone', u.Phone || '', { type: 'tel' }) + '</div>' + field('備註', 'Note', u.Note || '') +
+    ((admin || u.Role >= 2) && !isNew && u.UserID !== S.user.UserID ? field('狀態', 'Status', u.Status || '啟用中', { type: 'select', options: ['啟用中', '暫停借書', '停用'] }) + '<div class="muted" style="margin:-6px 0 12px">暫停借書：可以登入、查看、歸還已借的書，但不能再借書、預約或續借，改回「啟用中」即恢復。停用：完全不能登入。</div>' : '') +
+    '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">' + (isNew ? '建立' : '儲存') + '</button></div></form>', { mclose: closeModal });
+}
+function showCode(name, code, title) {
+  openModal('<h3>' + esc(title || '啟用碼') + '</h3><p style="margin:0">請把這組啟用碼交給 <b>' + esc(name) + '</b>。對方開啟網頁，點登入頁下方的「用啟用碼設定」，輸入後自行設定帳號與密碼。</p><div class="code">' + esc(code) + '</div><p class="muted" style="margin:0">7 天內有效，只能使用一次，關閉後就看不到了，請先抄下來。</p><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-act="mclose">我已抄下</button></div>', { mclose: closeModal });
+}
+
+// ───────── 系統管理（管理者） ─────────
+function viewAdmin() {
+  var groups = S.cfg.groups.map(function (g) {
+    return '<div class="card"><h3>' + esc(g.name) + '</h3><div class="grid2">' + g.fields.map(function (f) {
+      var o = { hint: f.desc };
+      if (f.type === 'select') { o.type = 'select'; o.options = f.options; }
+      else if (f.type === 'textarea') o.type = 'textarea';
+      else if (f.type === 'email') o.type = 'email';
+      else if (f.type === 'number') { o.type = 'number'; o.inputmode = 'numeric'; o.min = f.min; o.maxn = f.max; }
+      return field(f.label, f.key, f.value, o);
+    }).join('') + '</div></div>';
+  }).join('');
+  return '<form data-submit="saveSettings">' + groups + '<div class="card"><button class="btn">儲存所有設定</button></div></form>' +
+    '<div class="card"><h3>📧 寄信與每日檢查</h3><p class="muted" style="margin-top:0">系統每天早上自動檢查（例如逾期提醒）。可先寄測試信確認信箱收得到，或立即手動執行一次檢查（已寄過的不會重複寄）。</p><div class="row"><button class="btn ghost" data-act="testMail">寄測試信給管理者</button><button class="btn ghost" data-act="runDaily">立即執行每日檢查</button></div></div>' +
+    '<div class="card"><h3>👥 批次建立人員</h3><p class="muted" style="margin-top:0">貼上或選入人員名單（CSV／Excel 另存的文字檔），第一列為欄位名稱：姓名、班級、身分別（選填）、信箱（選填）、電話（選填）。班級必須先在上方「班級清單」設定好並儲存。建立後會列出每個人的啟用碼，可直接列印。</p>' +
+    '<input type="file" id="usrfile" accept=".csv,.txt,.tsv" style="margin-bottom:10px"><textarea id="usrtext" placeholder="或把內容貼在這裡"></textarea><div id="usrprev" class="muted" style="margin:8px 0"></div><button class="btn" data-act="doImportUsers" id="usrbtn" disabled>確認建立</button></div>' +
+    '<div class="card"><h3>🧾 操作紀錄</h3><button class="btn ghost" data-act="showLog">顯示最近 200 筆</button><div id="loglist" class="scroll" style="margin-top:10px"></div></div>';
+}
+var UMAP = { '姓名': 'Name', 'name': 'Name', '班級': 'Class', 'class': 'Class', '身分別': 'Note', '身分': 'Note', '職稱': 'Note', '信箱': 'Email', 'email': 'Email', '電子郵件': 'Email', '電話': 'Phone', 'phone': 'Phone', '權限': 'Role', '層級': 'Role' };
+var usrRows = [];
+function prepUsers(text) {
+  usrRows = []; var prev = $('#usrprev'), btn = $('#usrbtn'); if (!prev) return;
+  var rows = parseCSV(text);
+  if (rows.length < 2) { prev.textContent = '沒有讀到資料'; btn.disabled = true; return; }
+  var map = rows[0].map(function (h) { return UMAP[h.trim().toLowerCase()] || null; });
+  if (map.indexOf('Name') < 0) { prev.textContent = '找不到「姓名」欄位，請確認第一列是欄位名稱'; btn.disabled = true; return; }
+  usrRows = rows.slice(1).map(function (r) { var o = {}; map.forEach(function (k, i) { if (k) o[k] = (r[i] || '').trim(); }); if (o.Role !== undefined) o.Role = /後台|管理|^1$/.test(o.Role) ? 1 : 2; return o; });
+  var blank = usrRows.filter(function (o) { return !o.Name; }).length;
+  prev.textContent = '讀到 ' + usrRows.length + ' 列' + (blank ? '（其中 ' + blank + ' 列姓名空白，會略過）' : '') + '：' + usrRows.slice(0, 4).map(function (o) { return o.Name || '(空白)'; }).join('、') + '…';
+  btn.disabled = !usrRows.length;
+}
+function showCodes(created, skipped) {
+  var rows = created.map(function (x) { return '<tr><td>' + esc(x.Name) + '</td><td>' + esc(x.Class) + '</td><td>' + esc(x.Note) + '</td><td style="font:700 16px ui-monospace,monospace;letter-spacing:.08em">' + esc(x.code) + '</td></tr>'; }).join('');
+  openModal('<h3>已建立 ' + created.length + ' 人，啟用碼如下</h3><p class="muted" style="margin-top:0">7 天內有效、只能用一次。關閉後就看不到了，請先列印或抄下。' + (skipped.length ? '<br>' + esc(skipped.join('；')) : '') + '</p><div class="scroll"><table class="tbl"><tr><th>姓名</th><th>班級</th><th>身分別</th><th>啟用碼</th></tr>' + rows + '</table></div><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" data-act="printCodes">列印</button><button class="btn" data-act="mclose">我已抄下</button></div>',
+    { mclose: closeModal, printCodes: function () { window.print(); } });
+}
+
+// ───────── 事件 ─────────
+var actions = {
+  toActivate: renderActivate1, toLogin: function () { renderLogin(); },
+  logout: async function () { try { await api('logout'); } catch (e) {} S.token = null; S.user = null; store('tok', null); renderLogin(); },
+  newUser: function () { userForm(); },
+  editUser: function (el) { userForm(S.users.filter(function (u) { return u.UserID === el.dataset.id; })[0]); },
+  resetCode: async function (el) {
+    var u = S.users.filter(function (x) { return x.UserID === el.dataset.id; })[0];
+    if (!await ask('要為「' + u.Name + '」產生新的啟用碼嗎？' + (u.HasPassword ? '對方目前的密碼會立刻失效，需用新啟用碼重新設定。' : ''), '產生啟用碼')) return;
+    var r = await call('resetCode', { userId: u.UserID }); showCode(u.Name, r.code, '新的啟用碼'); refresh();
+  },
+  mclose: closeModal,
+  testMail: function () { call('testMail'); },
+  runDaily: async function () { if (await ask('現在就執行一次每日檢查？（已寄過的不會重複寄）', '執行')) await call('runDaily'); },
+  showLog: async function () { var r = await call('getLog'); $('#loglist').innerHTML = '<table class="tbl"><tr><th>時間</th><th>操作者</th><th>動作</th><th>內容</th></tr>' + r.rows.map(function (x) { return '<tr><td style="white-space:nowrap">' + esc(x.Time) + '</td><td>' + esc(x.Actor) + '</td><td>' + esc(x.Action) + '</td><td>' + esc(x.Detail) + '</td></tr>'; }).join('') + '</table>'; },
+  doImportUsers: async function () {
+    var btn = $('#usrbtn'); btn.disabled = true;
+    try { var r = await call('importUsers', { rows: usrRows }); $('#usrtext').value = ''; $('#usrprev').textContent = ''; usrRows = []; showCodes(r.created, r.skipped); }
+    catch (e) { btn.disabled = false; }
+  }
+};
+var submits = {
+  login: async function (f) { var d = formData(f); await enter(await call('login', { loginName: d.loginName, password: d.password })); },
+  checkCode: async function (f) { var d = formData(f); renderActivate2(await call('checkCode', { code: d.code }), d.code); },
+  activate: async function (f) { var r = await call('activate', formData(f)); toast('帳號已設定完成，歡迎使用！'); await enter(r); },
+  saveProfile: async function (f) { var r = await call('updateProfile', formData(f)); S.user = r.user; renderShell(); renderView(); },
+  changePw: async function (f) { await call('changePassword', formData(f)); f.reset(); },
+  saveUser: async function (f) {
+    var d = formData(f);
+    var r = await call('saveUser', d); closeModal(); await refresh(); if (r.code) showCode(d.Name, r.code, '新帳號的啟用碼');
+  },
+  saveSettings: async function (f) {
+    await call('saveSettings', formData(f)); var m = await api('me'); S.settings = m.settings; S.modules = m.modules; S.cfg = await api('getSettings'); renderShell(); renderView();
+  }
+};
+document.addEventListener('click', function (e) {
+  var bg = e.target.closest('[data-bg]'); if (bg && e.target === bg && !modalActs.mok) { closeModal(); return; }
+  var mo = e.target.closest('[data-mod]'); if (mo) { go('mod:' + mo.dataset.mod); return; }
+  var nv = e.target.closest('[data-nav]'); if (nv) { go(nv.dataset.nav); return; }
+  var tb = e.target.closest('[data-tab]'); if (tb) { go('mod:' + S.mod.id, tb.dataset.tab); return; }
+  var a = e.target.closest('[data-act]'); if (!a) return;
+  var name = a.dataset.act, fn = modalActs[name] || (S.mod && S.mod.actions && S.mod.actions[name]) || actions[name];
+  if (fn) { var p = fn(a); if (p && p.catch) p.catch(function () {}); }
+});
+document.addEventListener('submit', function (e) {
+  var f = e.target.closest('[data-submit]'); if (!f) return; e.preventDefault();
+  var name = f.dataset.submit, fn = (S.mod && S.mod.submits && S.mod.submits[name]) || submits[name];
+  if (fn) { var btn = f.querySelector('button:not([type=button])'); if (btn) btn.disabled = true; Promise.resolve(fn(f)).catch(function () {}).then(function () { if (btn && btn.isConnected) btn.disabled = false; }); }
+});
+document.addEventListener('input', function (e) {
+  var id = e.target.id;
+  if (id === 'pq') { S.pq = e.target.value; var pos = e.target.selectionStart; renderView(); var n = $('#pq'); n.focus(); n.setSelectionRange(pos, pos); return; }
+  if (id === 'usrtext') { prepUsers(e.target.value); return; }
+  if (S.mod && S.mod.onInput) S.mod.onInput(e);
+});
+document.addEventListener('keydown', function (e) { if (S.mod && S.mod.onKey) S.mod.onKey(e); });
+document.addEventListener('change', function (e) {
+  var id = e.target.id;
+  if (id === 'pf') { S.peopleF = e.target.value; renderView(); return; }
+  if (id === 'usrfile' && e.target.files[0]) { var fu = new FileReader(); fu.onload = function () { var t = decodeBuf(fu.result); $('#usrtext').value = t; prepUsers(t); }; fu.readAsArrayBuffer(e.target.files[0]); return; }
+  if (S.mod && S.mod.onChange) S.mod.onChange(e);
+});
+
+// ───────── 啟動 ─────────
+window.App = { S: S, $: $, esc: esc, api: api, call: call, ask: ask, toast: toast, openModal: openModal, closeModal: closeModal, field: field, classSelect: classSelect, formData: formData,
+  emptyMsg: emptyMsg, parseCSV: parseCSV, decodeBuf: decodeBuf, registerModule: registerModule, go: go, refresh: refresh, renderView: renderView, isStaff: isStaff, isAdmin: isAdmin, ROLE: ROLE, store: store, showCode: showCode };
+window.addEventListener('load', async function () {
+  var tok = store('tok');
+  if (tok) {
+    S.token = tok;
+    try { var d = await api('me'); S.user = d.user; S.settings = d.settings; S.modules = d.modules || []; await go('home'); return; }
+    catch (e) { S.token = null; store('tok', null); }
+  }
+  renderLogin();
+});
+})();
