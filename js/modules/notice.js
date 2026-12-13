@@ -1,0 +1,84 @@
+/**
+ * 📣 公告平台 (modules/notice.js)，對應後端 Notice.gs。
+ * 老師以上都能發公告；自己的公告可改可刪；想置頂要申請，由後台管理員核准（置頂有數量上限）。
+ */
+(function () {
+'use strict';
+var A = window.App, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formData = A.formData, ask = A.ask;
+var st = { d: null, limit: 100 };
+function C(a, p) { return A.call('notice.' + a, p || {}); }
+function fmt(s) { return s ? String(s).slice(0, 16).replace(/-/g, '/') : ''; }
+function chip(t, c) { return '<span class="chip ' + (c || '') + '">' + esc(t) + '</span>'; }
+function card(n) {
+  var staff = A.isStaff(), pinned = n.PinState === '已置頂', req = n.PinState === '申請置頂中';
+  var h = '<div class="card' + (pinned ? '" style="border-color:#f0c36d;background:#fffaf0' : '') + '"><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><div style="font-weight:800;font-size:18px;flex:1;min-width:200px">' + (pinned ? '📌 ' : '') + esc(n.Title) + '</div>' +
+    (req && (n.mine || staff) ? chip('🕓 申請置頂中', 'st-預約') : '') + (n.PinState === '置頂被駁回' && n.mine ? chip('置頂被駁回', 'st-逾期') : '') + '</div>' +
+    '<div class="meta">公告人：<b>' + esc(n.Author) + '</b> · ' + esc(fmt(n.CreatedAt)) + (n.EditedAt ? ' · 已修改 ' + esc(fmt(n.EditedAt)) : '') + '</div>' +
+    '<p style="white-space:pre-wrap;margin:10px 0 0;line-height:1.6">' + esc(n.Body) + '</p>';
+  var b = '', id = ' data-id="' + esc(n.NoticeID) + '"';
+  if (n.canManage) b += '<button class="btn ghost sm" data-act="edit"' + id + '>✏️ 修改</button><button class="btn ghost sm" data-act="remove"' + id + '>🗑 刪除</button>';
+  if (pinned) { if (staff) b += '<button class="btn ghost sm" data-act="unpin"' + id + '>取消置頂</button>'; }
+  else if (req) { if (staff) b += '<button class="btn sm" data-act="decide"' + id + ' data-d="核准">核准置頂</button><button class="btn ghost sm" data-act="decide"' + id + ' data-d="駁回">駁回</button>'; else if (n.mine) b += '<button class="btn ghost sm" data-act="unpin"' + id + '>撤回申請</button>'; }
+  else if (staff) b += '<button class="btn ghost sm" data-act="pin"' + id + '>📌 置頂</button>';
+  else if (n.mine) b += '<button class="btn ghost sm" data-act="pinReq"' + id + '>📌 申請置頂</button>';
+  if (req && n.PinNote && (staff || n.mine)) h += '<div class="meta" style="margin-top:6px">申請理由：' + esc(n.PinNote) + '</div>';
+  return h + (b ? '<div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">' + b + '</div>' : '') + '</div>';
+}
+function find(id) { var d = st.d || {}; return [].concat(d.pinned || [], d.items || [], d.requests || []).filter(function (n) { return n.NoticeID === id; })[0]; }
+function reload() { return A.api('notice.list', { limit: st.limit }).then(function (d) { st.d = d; }); }
+
+A.registerModule({
+  id: 'notice',
+  tabs: function (user) {
+    var t = [{ id: 'list', label: '📋 公告' }, { id: 'new', label: '✍️ 發布公告' }];
+    if (user.Role <= 1) t.push({ id: 'review', label: '📌 置頂審核' });
+    return t;
+  },
+  load: async function (tab) { if (tab !== 'new') await reload(); },
+  render: function (tab) {
+    var d = st.d, staff = A.isStaff();
+    if (tab === 'new') {
+      return '<form class="card" data-submit="post"><h3 style="margin-top:0">發布公告</h3>' + field('主旨', 'Title', '', { req: true, max: 100 }) +
+        field('內容', 'Body', '', { type: 'textarea', req: true }) +
+        '<label class="f" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="pin" value="1" id="pinchk"><span>' + (staff ? '發布後直接置頂' : '同時申請置頂（需後台管理員核准）') + '</span></label>' +
+        (staff ? '' : '<div id="pinnote" style="display:none">' + field('申請置頂的理由（選填）', 'PinNote', '', { max: 200 }) + '</div>') +
+        '<button class="btn">發布</button></form>';
+    }
+    if (!d) return emptyMsg('載入中…');
+    if (tab === 'review') {
+      var h = '<div class="muted" style="margin-bottom:10px">目前置頂 ' + d.pinned.length + ' / ' + d.maxPin + ' 則（上限可在「系統管理」調整）</div>';
+      return h + (d.requests.length ? d.requests.map(card).join('') : emptyMsg('目前沒有等待審核的置頂申請'));
+    }
+    var out = '';
+    if (d.pinned.length) out += '<div class="sectitle">📌 置頂公告</div>' + d.pinned.map(card).join('');
+    out += '<div class="sectitle">最新公告</div>' + (d.items.length ? d.items.map(card).join('') : (d.pinned.length ? '' : emptyMsg('目前沒有公告')));
+    if (d.hasMore) out += '<div style="text-align:center;margin:12px 0"><button class="btn ghost" data-act="more">顯示更多（還有 ' + (d.total - d.items.length) + ' 則）</button></div>';
+    return out;
+  },
+  mount: function () {
+    var chk = document.getElementById('pinchk'), box = document.getElementById('pinnote');
+    if (chk && box) chk.addEventListener('change', function () { box.style.display = chk.checked ? '' : 'none'; });
+  },
+  actions: {
+    more: async function () { st.limit += 100; await reload(); A.renderView(); },
+    edit: function (el) {
+      var n = find(el.dataset.id); if (!n) return;
+      A.openModal('<h3>修改公告</h3><form data-submit="editSave"><input type="hidden" name="id" value="' + esc(n.NoticeID) + '">' + field('主旨', 'Title', n.Title, { req: true, max: 100 }) + field('內容', 'Body', n.Body, { type: 'textarea', req: true }) +
+        '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">儲存</button></div></form>');
+    },
+    remove: async function (el) { if (!await ask('確定要刪除這則公告嗎？刪除後無法復原。', '刪除')) return; await C('remove', { id: el.dataset.id }); A.refresh(); },
+    pinReq: function (el) {
+      A.openModal('<h3>申請置頂</h3><form data-submit="pinSave"><input type="hidden" name="id" value="' + esc(el.dataset.id) + '">' + field('申請理由（選填）', 'note', '', { max: 200, ph: '例如：這週五截止，請大家務必看' }) +
+        '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">送出申請</button></div></form>');
+    },
+    pin: async function (el) { await C('pinSet', { id: el.dataset.id }); A.refresh(); },
+    unpin: async function (el) { await C('pinCancel', { id: el.dataset.id }); A.refresh(); },
+    decide: async function (el) { await C('pinDecide', { id: el.dataset.id, decision: el.dataset.d }); A.refresh(); }
+  },
+  submits: {
+    post: async function (f) { var d = formData(f); d.pin = f.pin && f.pin.checked ? 1 : 0; await C('post', d); st.limit = 100; A.go('mod:notice', 'list'); },
+    editSave: async function (f) { var d = formData(f); A.closeModal(); await C('edit', d); A.refresh(); },
+    pinSave: async function (f) { var d = formData(f); A.closeModal(); await C('pinRequest', d); A.refresh(); }
+  }
+});
+})();
