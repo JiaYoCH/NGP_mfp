@@ -306,7 +306,7 @@ function viewImport() {
       '<div id="idPrev" class="note" style="margin-bottom:12px">計算編號中…</div>' +
       '<div class="grid2">' + field('ISBN（選填）', 'ISBN', '') + field('出版社（選填）', 'Publisher', '') + '</div>' +
       field('書名', 'Title', '', { req: true, max: 200 }) + field('作者', 'Author', '', { req: true, max: 100 }) +
-      '<label class="f"><span>存放位置<em>*</em></span><input name="Location" required list="dl-locs" maxlength="50" placeholder="例如：A櫃第2層"><datalist id="dl-locs">' + Object.keys(locs).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>' +
+      '<label class="f"><span>存放位置<em>*</em></span><input name="Location" required list="dl-locs" maxlength="50" placeholder="例如：3f812"><datalist id="dl-locs">' + Object.keys(locs).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>' +
       '<div class="row" style="justify-content:flex-end"><button class="btn" id="inBtn">確認輸入</button></div></form></div>';
   } else {
     h += '<div class="card"><h3>批次入庫</h3><p class="muted" style="margin-top:0">把 Excel 或 Access 匯出的 CSV／文字檔選進來，或直接貼上。第一列要是欄位名稱：圖書編號（選填，有的話沿用）、書名、作者、出版社、ISBN、位置、入庫日期、備註（順序不拘，至少要有「書名」）。ISBN 或圖書編號重複的會自動略過；圖書編號若是之前保留的空白編號，會直接填上這本書。沒有圖書編號的書，會依下方年份與入庫方式補空號，沒有空號再接新編號。</p>' +
