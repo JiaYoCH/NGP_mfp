@@ -112,3 +112,7 @@ nav.tabs.sub .modname{flex:none;font-weight:800;color:var(--brand);padding-right
 nav.tabs.sub .wrap{flex-wrap:wrap;overflow-x:visible}
 nav.tabs.sub .tab{flex:none}
 nav.tabs.sub .modname{width:auto}
+/* 勾選框與圓鈕不要被撐成整行大小 */
+input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:0;padding:0;flex:none;accent-color:var(--brand);box-shadow:none;border-radius:6px}
+input[type=radio]{border-radius:50%}
+details.card>summary::-webkit-details-marker{display:none}
