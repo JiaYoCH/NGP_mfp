@@ -10,7 +10,7 @@
 var A = window.App, S = A.S, $ = A.$, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formData = A.formData, ask = A.ask, toast = A.toast;
 var L = function (a, p) { return A.call('library.' + a, p); };      // 會顯示後端回傳的訊息
 var Q = function (a, p) { return A.api('library.' + a, p); };       // 靜默呼叫
-var st = { books: [], mine: null, sd: null, hist: null, f: { q: '', cat: '', st: '', limit: 60 }, lq: '', lf: '', bq: '', rq: '' };
+var st = { books: [], mine: null, sd: null, hist: null, f: { q: '', cat: '', st: '', limit: 60 }, lq: '', lf: '', bq: '', bf: '', rq: '', pg: { bk: { p: 1, n: 30 }, bm: { p: 1, n: 50 } } };
 var STAFF_TABS = ['desk', 'loans', 'resv', 'renew', 'bookmgr', 'hist', 'import', 'stock'];
 var OUT_REASONS = ['報廢', '遺失', '贈送／捐出', '其他下架'];
 
@@ -27,6 +27,17 @@ function viewBooks() {
     '<select id="fst"><option value="">全部狀態</option>' + sts.map(function (c) { return '<option' + (st.f.st === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>' +
     '<div class="muted" id="bcount" style="margin:0 2px 10px"></div><div id="booklist"></div>';
 }
+// ───────── 換頁工具 ─────────
+function pagerHtml(k, total) {
+  var g = st.pg[k], pages = Math.max(1, Math.ceil(total / g.n)); if (g.p > pages) g.p = pages; if (g.p < 1) g.p = 1;
+  var b = function (label, p, dis, cur) { return '<button class="btn ' + (cur ? '' : 'ghost ') + 'sm" data-act="pg" data-k="' + k + '" data-p="' + p + '"' + (dis ? ' disabled' : '') + '>' + label + '</button>'; };
+  var nums = [], from = Math.max(1, g.p - 2), to = Math.min(pages, g.p + 2); for (var i = from; i <= to; i++) nums.push(b(i, i, false, i === g.p));
+  var sizes = [20, 30, 50, 100].map(function (n) { return '<option value="' + n + '"' + (g.n === n ? ' selected' : '') + '>每頁 ' + n + ' 筆</option>'; }).join('');
+  return '<div class="pager" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:14px 0">' +
+    b('« 第一頁', 1, g.p === 1) + b('‹ 上一頁', g.p - 1, g.p === 1) + (from > 1 ? '<span class="muted">…</span>' : '') + nums.join('') + (to < pages ? '<span class="muted">…</span>' : '') + b('下一頁 ›', g.p + 1, g.p === pages) + b('最後頁 »', pages, g.p === pages) +
+    '<span class="muted">第 ' + g.p + ' / ' + pages + ' 頁</span><select class="pgsize" data-k="' + k + '" style="width:auto;min-height:36px">' + sizes + '</select></div>';
+}
+function pageSlice(k, rows) { var g = st.pg[k]; return rows.slice((g.p - 1) * g.n, g.p * g.n); }
 function filterBooks() {
   var q = st.f.q.trim().toLowerCase(), main = ['在館', '借出中', '逾期', '預約中'];
   return st.books.filter(function (b) {
@@ -53,9 +64,9 @@ function bookCard(b) {
 }
 function renderBookList() {
   var l = $('#booklist'); if (!l) return;
-  var r = filterBooks(), shown = r.slice(0, st.f.limit);
-  $('#bcount').textContent = '共 ' + r.length + ' 本' + (r.length > shown.length ? '（顯示前 ' + shown.length + ' 本）' : '');
-  l.innerHTML = shown.length ? shown.map(bookCard).join('') + (r.length > shown.length ? '<div style="text-align:center"><button class="btn ghost" data-act="moreBooks">顯示更多</button></div>' : '') : emptyMsg('找不到符合的書');
+  var r = filterBooks(), shown = pageSlice('bk', r), g = st.pg.bk;
+  $('#bcount').textContent = '共 ' + r.length + ' 本' + (r.length ? '，目前顯示第 ' + ((g.p - 1) * g.n + 1) + '～' + ((g.p - 1) * g.n + shown.length) + ' 本' : '');
+  l.innerHTML = shown.length ? shown.map(bookCard).join('') + (r.length > g.n ? pagerHtml('bk', r.length) : '') : emptyMsg('找不到符合的書');
 }
 
 // ───────── 我的借閱 ─────────
@@ -199,15 +210,15 @@ function viewHist() {
 
 // ───────── 後台：書籍管理 ─────────
 function viewBookMgr() {
-  return '<div class="row" style="margin-bottom:10px"><input class="grow" id="bq" type="search" placeholder="搜尋書名、作者、書號、ISBN" value="' + esc(st.bq) + '"><button class="btn" data-act="newBook">＋ 新增書籍</button></div><div class="muted" id="bmcount" style="margin:0 2px 8px"></div><div id="bmlist"></div>';
+  return '<div class="row" style="margin-bottom:10px"><input class="grow" id="bq" type="search" placeholder="搜尋書名、作者、出版社、書號、ISBN" value="' + esc(st.bq) + '"><select id="bf" style="width:auto"><option value="">全部狀態</option>' + ['在館', '借出中', '逾期', '預約中', '暫停流通'].map(function (c) { return '<option' + (st.bf === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select><button class="btn" data-act="newBook">＋ 新增書籍</button></div><div class="muted" id="bmcount" style="margin:0 2px 8px"></div><div id="bmlist"></div>';
 }
 function renderBookMgrList() {
   var l = $('#bmlist'); if (!l) return; var q = st.bq.trim().toLowerCase();
-  var rows = st.sd.books.filter(function (b) { return !q || [b.Title, b.Author, b.Publisher, b.ISBN, b.BookID].join(' ').toLowerCase().indexOf(q) >= 0; });
-  var shown = rows.slice(0, 50); $('#bmcount').textContent = '共 ' + rows.length + ' 本' + (rows.length > 50 ? '（顯示前 50 本）' : '');
+  var rows = st.sd.books.filter(function (b) { return (!q || [b.Title, b.Author, b.Publisher, b.ISBN, b.BookID].join(' ').toLowerCase().indexOf(q) >= 0) && (!st.bf || b.Status === st.bf); });
+  var shown = pageSlice('bm', rows), g = st.pg.bm; $('#bmcount').textContent = '共 ' + rows.length + ' 本（全部 ' + st.sd.books.length + ' 本）' + (rows.length ? '，目前顯示第 ' + ((g.p - 1) * g.n + 1) + '～' + ((g.p - 1) * g.n + shown.length) + ' 本' : '');
   l.innerHTML = shown.length ? '<div class="card scroll"><table class="tbl"><tr><th>書名</th><th>分類/位置</th><th>狀態</th><th></th></tr>' + shown.map(function (b) {
     return '<tr><td><b>' + esc(b.Title) + '</b><div class="meta">' + esc(b.BookID) + ' · ' + esc(b.Author) + '</div></td><td>' + esc(b.Category) + '<div class="meta">' + esc(b.Location) + '</div></td><td>' + chip(b.Status) + (b.Condition && b.Condition !== '正常' ? '<div class="meta">' + esc(b.Condition) + '</div>' : '') + '</td><td><button class="btn ghost sm" data-act="editBook" data-id="' + esc(b.BookID) + '">編輯</button></td></tr>';
-  }).join('') + '</table></div>' : emptyMsg('找不到書');
+  }).join('') + '</table></div>' + (rows.length > g.n ? pagerHtml('bm', rows.length) : '') : emptyMsg('找不到書');
 }
 function bookForm(b) {
   b = b || { Condition: '正常' };
@@ -339,6 +350,7 @@ A.registerModule({
   badge: function (tab) { return tab === 'renew' && st.sd ? st.sd.renewals.length : 0; },
   actions: {
     moreBooks: function () { st.f.limit += 60; renderBookList(); },
+    pg: function (el) { var k = el.dataset.k; st.pg[k].p = Number(el.dataset.p) || 1; (k === 'bk' ? renderBookList : renderBookMgrList)(); var t = $(k === 'bk' ? '#booklist' : '#bmlist'); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' }); },
     reserve: async function (el) { await L('reserve', { bookId: el.dataset.id }); st.books = (await Q('books')).books; renderBookList(); },
     cancelRes: async function (el) { if (!await ask('確定要取消這筆預約嗎？', '取消預約')) return; await L('cancelReservation', { resId: el.dataset.id }); A.refresh(); },
     renew: async function (el) { await L('requestRenewal', { loanId: el.dataset.id }); st.mine = await Q('mine'); A.renderView(); },
@@ -391,11 +403,11 @@ A.registerModule({
   },
   onInput: function (e) {
     var id = e.target.id;
-    if (id === 'q') { st.f.q = e.target.value; st.f.limit = 60; renderBookList(); }
+    if (id === 'q') { st.f.q = e.target.value; st.f.limit = 60; st.pg.bk.p = 1; renderBookList(); }
     else if (id === 'outScan' && /#[A-Za-z0-9_-]+\s*$/.test(e.target.value)) { if (addOut(e.target.value)) e.target.value = ''; }
     else if (id === 'lendScan' && /#[A-Za-z0-9_-]+\s*$/.test(e.target.value)) { if (addLend(e.target.value)) e.target.value = ''; }
     else if (id === 'lq') { st.lq = e.target.value; $('#loanlist').innerHTML = loanRows(loanFilter()); }
-    else if (id === 'bq') { st.bq = e.target.value; renderBookMgrList(); }
+    else if (id === 'bq') { st.bq = e.target.value; st.pg.bm.p = 1; renderBookMgrList(); }
     else if (id === 'outDetail') outCheck();
     else if (id === 'imptext') prepImport(e.target.value);
   },
@@ -417,8 +429,10 @@ A.registerModule({
     else if (id === 'slk' || id === 'slq') { st.slk = $('#slk').value; st.slq = $('#slq').value; Q('stockLog', { kind: st.slk, q: st.slq }).then(function (r) { st.stockLog = r; A.renderView(); }); }
     else if (e.target.dataset && e.target.dataset.ret) { st.ret.picked[e.target.dataset.ret] = e.target.checked; renderRet(); }
     else
-    if (id === 'fcat') { st.f.cat = e.target.value; st.f.limit = 60; renderBookList(); }
-    else if (id === 'fst') { st.f.st = e.target.value; st.f.limit = 60; renderBookList(); }
+    if (id === 'fcat') { st.f.cat = e.target.value; st.f.limit = 60; st.pg.bk.p = 1; renderBookList(); }
+    else if (id === 'fst') { st.f.st = e.target.value; st.f.limit = 60; st.pg.bk.p = 1; renderBookList(); }
+    else if (id === 'bf') { st.bf = e.target.value; st.pg.bm.p = 1; renderBookMgrList(); }
+    else if (e.target.classList && e.target.classList.contains('pgsize')) { var kk = e.target.dataset.k; st.pg[kk].n = Number(e.target.value) || 30; st.pg[kk].p = 1; (kk === 'bk' ? renderBookList : renderBookMgrList)(); }
     else if (id === 'lf') { st.lf = e.target.value; A.renderView(); }
     else if (id === 'impfile' && e.target.files[0]) { var fr = new FileReader(); fr.onload = function () { var t = A.decodeBuf(fr.result); $('#imptext').value = t; prepImport(t); }; fr.readAsArrayBuffer(e.target.files[0]); }
   }
