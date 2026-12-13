@@ -17,6 +17,48 @@ function download(name, rows) {
   var text = '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
+// ── 產生真正的 .xlsx（不需外部程式庫：手工組 zip，免壓縮）──
+var CRC_T = null;
+function crc32(b) { if (!CRC_T) { CRC_T = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC_T[n] = c >>> 0; } } var c2 = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c2 = CRC_T[(c2 ^ b[i]) & 255] ^ (c2 >>> 8); return (c2 ^ 0xFFFFFFFF) >>> 0; }
+function zipStore(files) {
+  var enc = new TextEncoder(), parts = [], cd = [], off = 0;
+  function u16(n) { return [n & 255, (n >> 8) & 255]; } function u32(n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]; }
+  files.forEach(function (f) {
+    var nm = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+    var lh = [0x50, 0x4b, 3, 4].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(nm.length), u16(0));
+    parts.push(new Uint8Array(lh), nm, data);
+    cd.push(new Uint8Array([0x50, 0x4b, 1, 2].concat(u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(nm.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off))), nm);
+    off += lh.length + nm.length + data.length;
+  });
+  var cdSize = 0; cd.forEach(function (x) { cdSize += x.length; });
+  var end = new Uint8Array([0x50, 0x4b, 5, 6].concat(u16(0), u16(0), u16(files.length), u16(files.length), u32(cdSize), u32(off), u16(0)));
+  return new Blob(parts.concat(cd, [end]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function xmlEsc(v) { return String(v === undefined || v === null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''); }
+function colName(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+function sheetXml(rows) {
+  var maxLen = []; rows.forEach(function (r) { r.forEach(function (v, i) { var l = 0; String(v === undefined || v === null ? '' : v).split('').forEach(function (ch) { l += ch.charCodeAt(0) > 255 ? 2 : 1; }); maxLen[i] = Math.max(maxLen[i] || 8, Math.min(l + 2, 50)); }); });
+  var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' + maxLen.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>';
+  rows.forEach(function (r, ri) {
+    x += '<row r="' + (ri + 1) + '">' + r.map(function (v, ci) {
+      var ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
+      if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>';
+      return '<c r="' + ref + '" t="inlineStr"' + st + '><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+    }).join('') + '</row>';
+  });
+  return x + '</sheetData></worksheet>';
+}
+// sheets: [{ name, rows }]
+function downloadXlsx(name, sheets) {
+  var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>';
+  var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  var wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + xmlEsc(s.name.replace(/[\\\/\?\*\[\]:]/g, '').slice(0, 31)) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>';
+  var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFCE9C8"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  var files = [{ name: '[Content_Types].xml', data: ct }, { name: '_rels/.rels', data: rels }, { name: 'xl/workbook.xml', data: wb }, { name: 'xl/_rels/workbook.xml.rels', data: wbRels }, { name: 'xl/styles.xml', data: styles }];
+  sheets.forEach(function (s, i) { files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(s.rows) }); });
+  var a = document.createElement('a'); a.href = URL.createObjectURL(zipStore(files)); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+}
 function chip(text, cls) { return '<span class="chip ' + (cls || '') + '">' + esc(text) + '</span>'; }
 function stateChip(v) {
   if (v.State === '已簽到') return chip('✅ 已簽到', 'st-在館');
@@ -148,7 +190,7 @@ function make(K) {
   // ───────── 後台：簽到紀錄 ─────────
   function viewRecords() {
     var f = st.rf, r = st.rec;
-    var h = '<div class="toolbar"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"><button class="btn" data-act="recGo">查詢</button><button class="btn ghost" data-act="recCsv">⬇ 匯出 CSV</button></div>';
+    var h = '<div class="toolbar"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"><button class="btn" data-act="recGo">查詢</button><button class="btn" data-act="recXlsx">⬇ 匯出 Excel</button><button class="btn ghost" data-act="recCsv">⬇ 匯出 CSV</button></div>';
     if (!r) return h + emptyMsg('載入中…');
     var pend = r.rows.filter(function (x) { return x.Review === '待核可'; });
     if (pend.length) h += '<div class="card" style="border-color:#f0c36d"><h3 style="margin-top:0">🕓 待核可的補打卡（' + pend.length + '）</h3>' + pend.map(function (x) {
@@ -270,6 +312,16 @@ function make(K) {
         A.refresh();
       },
       recGo: async function () { await loadRec(); A.renderView(); },
+      recXlsx: function () {
+        if (!st.rec) return;
+        var head = ['日期', '時段', '排班人員', '代課人員', '實際簽到者', '簽到時間', '簽到方式', '補打卡原因'].concat(K.needOut ? ['簽退時間', '簽退方式', '補簽退原因'] : []).concat(['狀態']);
+        var detail = [head].concat(recFiltered().map(function (x) {
+          return [x.Date, x.Slot, x.Name, x.SubName, x.SignerName, x.InAt, x.InMode, x.InReason].concat(K.needOut ? [x.OutAt, x.OutMode, x.OutReason] : []).concat([x.State]);
+        }));
+        var sh = ['人員', '應簽到', '已簽到', '補打卡', '未簽到'].concat(K.id === 'vac' ? ['晚到'] : []);
+        var sum = [sh].concat(st.rec.summary.map(function (s) { return [s.Name, s.total, s.signed, s.makeup, s.missed].concat(K.id === 'vac' ? [s.late] : []); }));
+        downloadXlsx(K.name + '簽到紀錄_' + st.rec.from + '_' + st.rec.to + '.xlsx', [{ name: '明細', rows: detail }, { name: '每人統計', rows: sum }]);
+      },
       recCsv: function () {
         if (!st.rec) return;
         var head = ['日期', '時段', '排班人員', '代課人員', '實際簽到者', '簽到時間', '簽到方式', '補打卡原因'].concat(K.needOut ? ['簽退時間', '簽退方式', '補簽退原因'] : []).concat(['狀態']);
