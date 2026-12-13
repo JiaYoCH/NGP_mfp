@@ -10,7 +10,7 @@
 var A = window.App, S = A.S, $ = A.$, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formData = A.formData, ask = A.ask, toast = A.toast;
 var L = function (a, p) { return A.call('library.' + a, p); };      // 會顯示後端回傳的訊息
 var Q = function (a, p) { return A.api('library.' + a, p); };       // 靜默呼叫
-var st = { books: [], mine: null, sd: null, hist: null, f: { q: '', cat: '', st: '', limit: 60 }, lq: '', lf: '', bq: '', bf: '', rq: '', mq: '', pg: { bk: { p: 1, n: 30 }, bm: { p: 1, n: 50 }, mh: { p: 1, n: 20 } } };
+var st = { books: [], mine: null, sd: null, hist: null, f: { q: '', cat: '', st: '', limit: 60 }, lq: '', lf: '', bq: '', bf: '', rq: '', mq: '', ew: '', et: '', ev: null, pg: { bk: { p: 1, n: 30 }, bm: { p: 1, n: 50 }, mh: { p: 1, n: 20 } } };
 var STAFF_TABS = ['desk', 'loans', 'resv', 'renew', 'bookmgr', 'hist', 'import', 'stock'];
 var OUT_REASONS = ['報廢', '遺失', '贈送／捐出', '其他下架'];
 
@@ -70,15 +70,28 @@ function renderBookList() {
 }
 
 // ───────── 我的借閱 ─────────
+function evBox() {
+  if (!st.ev) return emptyMsg('載入中…');
+  var names = []; st.ev.forEach(function (e) { if (!e.mine && names.indexOf(e.name) < 0) names.push(e.name); }); names.sort();
+  return '<div class="muted" style="margin:0 2px 8px">可查看全校老師的借閱與歸還紀錄，所有人只能查看，不能修改。</div><div class="toolbar"><input id="mhq" type="search" placeholder="搜尋老師、書名、日期（例如 2026/12）" value="' + esc(st.mq) + '">' +
+    '<select id="evw"><option value="">全部老師</option><option value="me"' + (st.ew === 'me' ? ' selected' : '') + '>只看我自己</option>' + names.map(function (n) { return '<option value="n:' + esc(n) + '"' + (st.ew === 'n:' + n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' +
+    '<select id="evt"><option value="">借閱＋歸還</option><option' + (st.et === '借閱' ? ' selected' : '') + '>借閱</option><option' + (st.et === '歸還' ? ' selected' : '') + '>歸還</option></select></div>' +
+    '<div class="muted" id="mhcount" style="margin:0 2px 8px"></div><div id="mhlist"></div>';
+}
+function evTime(e) { var t = String(e.time); return t.slice(0, 10).replace(/-/g, '/') + (e.hasTime ? ' ' + t.slice(11, 16) : ''); }
 function renderMineHist() {
-  var l = $('#mhlist'); if (!l || !st.mine) return; var q = st.mq.trim().toLowerCase();
-  var rows = st.mine.history.filter(function (x) { return !q || [x.Title, x.Author, x.BookID, x.BorrowDate, x.ReturnDate].join(' ').toLowerCase().indexOf(q) >= 0; });
+  var l = $('#mhlist'); if (!l || !st.ev) return; var q = st.mq.trim().toLowerCase().replace(/\//g, '-');
+  var rows = st.ev.filter(function (e) {
+    if (st.ew === 'me' && !e.mine) return false; if (st.ew.slice(0, 2) === 'n:' && e.name !== st.ew.slice(2)) return false; if (st.et && e.type !== st.et) return false;
+    return !q || (e.name + ' ' + e.time + ' ' + e.books.map(function (b) { return b.Title + ' ' + b.BookID + ' ' + b.Author; }).join(' ')).toLowerCase().indexOf(q) >= 0;
+  });
   var shown = pageSlice('mh', rows), g = st.pg.mh;
-  $('#mhcount').textContent = q ? '符合 ' + rows.length + ' 筆' : '';
-  l.innerHTML = shown.length ? '<div class="card scroll"><table class="tbl"><tr><th>書名</th><th>借出</th><th>應還</th><th>歸還</th></tr>' + shown.map(function (x) {
-    var late = x.DueDate && x.ReturnDate > x.DueDate;
-    return '<tr><td><b>' + esc(x.Title) + '</b><div class="meta">' + esc([x.BookID, x.Author].filter(Boolean).join(' · ')) + (x.Note ? ' · ' + esc(x.Note) : '') + '</div></td><td>' + esc(x.BorrowDate) + '</td><td>' + esc(x.DueDate || '') + '</td><td>' + esc(x.ReturnDate) + (late ? '<div class="meta" style="color:var(--bad,#c0392b)">逾期歸還</div>' : '') + '</td></tr>';
-  }).join('') + '</table></div>' + (rows.length > g.n ? pagerHtml('mh', rows.length) : '') : emptyMsg('找不到符合的紀錄');
+  $('#mhcount').textContent = '共 ' + rows.length + ' 筆事件';
+  l.innerHTML = shown.length ? shown.map(function (e) {
+    var icon = e.type === '借閱' ? '📤' : '📥', n = e.books.length;
+    return '<details class="card" style="padding:12px 16px;margin-bottom:8px"><summary style="cursor:pointer;list-style:none;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline"><span class="muted">' + esc(evTime(e)) + '</span><b>' + icon + ' ' + esc(e.name) + (e.mine ? '（我）' : '') + ' ' + e.type + ' ' + n + ' 本書</b><span class="chip st-' + (e.type === '借閱' ? '借出中' : '在館') + '">' + e.type + '</span><span class="muted" style="margin-left:auto">＋ 展開</span></summary>' +
+      '<ul style="margin:10px 0 0;padding-left:22px">' + e.books.map(function (b) { return '<li><b>' + esc(b.Title) + '</b> <span class="meta">' + esc([b.BookID, b.Author].filter(Boolean).join(' · ')) + (b.DueDate ? ' · 應還 ' + esc(b.DueDate) : '') + (b.Note ? ' · ' + esc(b.Note) : '') + '</span></li>'; }).join('') + '</ul></details>';
+  }).join('') + (rows.length > g.n ? pagerHtml('mh', rows.length) : '') : emptyMsg('找不到符合的紀錄');
 }
 function viewMine() {
   var m = st.mine; if (!m) return emptyMsg('載入中…');
@@ -93,7 +106,7 @@ function viewMine() {
     return '<div class="card"><div class="loanrow"><div class="grow"><div style="font-weight:700">' + esc(r.Title) + '</div><div class="meta">' + (r.Status === '可取書' ? '已為你保留到 <b>' + esc(r.HoldUntil) + '</b>，請到圖書區借閱' : '排隊第 ' + r.Pos + ' 位' + (r.OnLoan ? '（書目前借出中，歸還後會寄信通知）' : '')) + '</div></div>' +
       (r.Status === '可取書' ? '<span class="chip st-在館">可取書</span>' : '<span class="chip st-預約中">排隊中</span>') + '</div><div style="margin-top:10px"><button class="btn ghost sm" data-act="cancelRes" data-id="' + esc(r.ResID) + '">取消預約</button></div></div>';
   }).join('') : emptyMsg('沒有預約中的書');
-  h += '<div class="sectitle">我的借閱歷史（已歸還，共 ' + m.history.length + ' 筆）</div>' + (m.history.length ? '<div class="row" style="margin-bottom:10px"><input class="grow" id="mhq" type="search" placeholder="搜尋書名、作者、日期（例如 2026-09）" value="' + esc(st.mq) + '"></div><div class="muted" id="mhcount" style="margin:0 2px 8px"></div><div id="mhlist"></div>' : emptyMsg('還沒有歸還紀錄'));
+  h += '<div class="sectitle">借閱與歸還紀錄（唯讀）</div>' + evBox();
   return h;
 }
 
@@ -349,7 +362,7 @@ A.registerModule({
   load: async function (tab) {
     if (A.isStaff() && (STAFF_TABS.indexOf(tab) >= 0 || !st.sd)) st.sd = await Q('staffData');
     if (tab === 'books') st.books = (await Q('books')).books;
-    else if (tab === 'mine') st.mine = await Q('mine');
+    else if (tab === 'mine') { st.mine = await Q('mine'); st.ev = (await Q('events')).events; }
     else if (tab === 'hist') st.hist = (await Q('history')).rows;
     else if (tab === 'stock') st.stockLog = await Q('stockLog', { kind: st.slk, q: st.slq });
   },
@@ -442,6 +455,8 @@ A.registerModule({
     else
     if (id === 'fcat') { st.f.cat = e.target.value; st.f.limit = 60; st.pg.bk.p = 1; renderBookList(); }
     else if (id === 'fst') { st.f.st = e.target.value; st.f.limit = 60; st.pg.bk.p = 1; renderBookList(); }
+    else if (id === 'evw') { st.ew = e.target.value; st.pg.mh.p = 1; renderMineHist(); }
+    else if (id === 'evt') { st.et = e.target.value; st.pg.mh.p = 1; renderMineHist(); }
     else if (id === 'bf') { st.bf = e.target.value; st.pg.bm.p = 1; renderBookMgrList(); }
     else if (e.target.classList && e.target.classList.contains('pgsize')) { var kk = e.target.dataset.k; st.pg[kk].n = Number(e.target.value) || 30; st.pg[kk].p = 1; ({ bk: renderBookList, bm: renderBookMgrList, mh: renderMineHist })[kk](); }
     else if (id === 'lf') { st.lf = e.target.value; A.renderView(); }
