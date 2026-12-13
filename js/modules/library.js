@@ -131,14 +131,14 @@ function viewDesk() {
   var holds = sd.reservations.filter(function (r) { return r.Status === '可取書'; });
   var borrowers = {}; sd.loans.forEach(function (l) { borrowers[l.UserID] = (borrowers[l.UserID] || 0) + 1; });
   var h = '<div class="card"><h3>借出（單筆或批次）</h3>' +
-    '<label class="f"><span>① 借閱人（輸入姓名後從清單挑選）</span><input id="lendUser" list="dl-users" placeholder="例如：莊" autocomplete="off" value="' + esc(st.lend.user) + '"></label>' +
+    '<label class="f"><span>① 借閱人（輸入姓名後從清單挑選）</span><input id="lendUser" list="dl-users" placeholder="例如：陳" autocomplete="off" value="' + esc(st.lend.user) + '"></label>' +
     '<label class="f"><span>② 書籍：用掃碼機掃條碼，或輸入書名／圖書編號後按 Enter（可連續加入多本）</span><input id="lendScan" list="dl-books" placeholder="🔎 掃描條碼…" autocomplete="off"></label>' +
     '<datalist id="dl-users">' + users.map(function (u) { return '<option value="' + esc(u.Name + (u.Class ? '（' + u.Class + '）' : '') + ' #' + u.UserID) + '">'; }).join('') + '</datalist>' +
     '<datalist id="dl-books">' + sd.books.filter(function (b) { return b.Status === '在館' || b.Status === '預約中'; }).map(function (b) { return '<option value="' + esc(b.Title + ' #' + b.BookID) + '" label="' + esc(b.Status) + '">'; }).join('') + '</datalist>' +
     '<div id="lendList"></div></div>';
   if (holds.length) h += '<div class="card"><h3>預約中的書，等著取（' + holds.length + '）</h3>' + holds.map(function (r) { return '<div class="loanrow" style="padding:8px 0;border-top:1px solid var(--line)"><div class="grow"><b>' + esc(r.Title) + '</b><div class="meta">' + esc(r.Borrower) + (r.Class ? '（' + esc(r.Class) + '）' : '') + ' · 保留到 ' + esc(r.HoldUntil) + '</div></div><button class="btn sm" data-act="lend" data-book="' + esc(r.BookID) + '" data-user="' + esc(r.UserID) + '">辦理借出</button></div>'; }).join('') + '</div>';
   h += '<div class="card"><h3>歸還（以借閱人名義，單筆或批次）</h3>' +
-    '<label class="f"><span>① 借閱人（只列出目前有借書的人）</span><input id="retUser" list="dl-borrowers" placeholder="例如：莊" autocomplete="off" value="' + esc(st.ret.user) + '"></label>' +
+    '<label class="f"><span>① 借閱人（只列出目前有借書的人）</span><input id="retUser" list="dl-borrowers" placeholder="例如：陳" autocomplete="off" value="' + esc(st.ret.user) + '"></label>' +
     '<datalist id="dl-borrowers">' + sd.users.filter(function (u) { return borrowers[u.UserID]; }).map(function (u) { return '<option value="' + esc(u.Name + (u.Class ? '（' + u.Class + '）' : '') + ' #' + u.UserID) + '" label="借 ' + borrowers[u.UserID] + ' 本">'; }).join('') + '</datalist>' +
     '<div id="retArea"></div></div>';
   return h;
