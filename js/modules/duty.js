@@ -149,13 +149,15 @@ function make(K) {
   }
   function renderStuList() {
     var l = $('#stulist'); if (!l || !st.stu) return; var q = st.stuQ.trim().toLowerCase();
-    var rows = st.stu.filter(function (r) { return !q || [r.Class, r.Name, r.Guardian, r.Relation, r.Phone1, r.Phone2, r.Note].join(' ').toLowerCase().indexOf(q) >= 0; });
+    var rows = st.stu.filter(function (r) { return !q || [r.Class, r.Name, r.Father, r.FatherPhone, r.Mother, r.MotherPhone, r.Other, r.Alert, r.Note].join(' ').toLowerCase().indexOf(q) >= 0; });
     if (!rows.length) { l.innerHTML = emptyMsg(st.stu.length ? '找不到符合的學生' : '名冊還沒有資料，請後台管理員先匯入'); return; }
     var by = {}, cls = []; rows.forEach(function (r) { if (!by[r.Class]) { by[r.Class] = []; cls.push(r.Class); } by[r.Class].push(r); });
     l.innerHTML = cls.map(function (c) {
-      return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><b style="font-size:17px">' + esc(c) + '</b><span class="muted">　' + by[c].length + ' 位</span><div class="scroll"><table class="tbl" style="margin-top:8px"><tr><th>學生</th><th>家長／監護人</th><th>電話</th><th>備註</th></tr>' + by[c].map(function (r) {
+      return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><b style="font-size:17px">' + esc(c) + '</b><span class="muted">　' + by[c].length + ' 位</span><div class="scroll"><table class="tbl" style="margin-top:8px"><tr><th>學生</th><th>父親</th><th>母親</th><th>其他聯絡方式</th><th>備註</th></tr>' + by[c].map(function (r) {
         var tel = function (p) { return p ? '<a href="tel:' + esc(p.replace(/[^0-9+]/g, '')) + '">' + esc(p) + '</a>' : ''; };
-        return '<tr><td><b>' + esc(r.Name) + '</b></td><td>' + esc(r.Guardian) + (r.Relation ? '<span class="muted">（' + esc(r.Relation) + '）</span>' : '') + '</td><td>' + tel(r.Phone1) + (r.Phone2 ? '<br>' + tel(r.Phone2) : '') + '</td><td>' + esc(r.Note) + '</td></tr>';
+        var who = function (n, p) { return n || p ? esc(n) + (p ? '<br>' + tel(p) : '') : '<span class="muted">—</span>'; };
+        var alert = r.Alert ? '<div style="margin-top:4px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;padding:4px 8px;font-weight:700">⚠️ ' + esc(r.Alert) + '</div>' : '';
+        return '<tr><td><b>' + esc(r.Name) + '</b>' + alert + '</td><td>' + who(r.Father, r.FatherPhone) + '</td><td>' + who(r.Mother, r.MotherPhone) + '</td><td>' + esc(r.Other) + '</td><td>' + esc(r.Note) + '</td></tr>';
       }).join('') + '</table></div></div>';
     }).join('');
   }
@@ -212,9 +214,11 @@ function make(K) {
   }
 
   // ───────── 後台：學生名冊 ─────────
-  var HMAP = { '班級': 'Class', '學生姓名': 'Name', '姓名': 'Name', '學生': 'Name', '家長': 'Guardian', '監護人': 'Guardian', '家長／監護人': 'Guardian', '家長/監護人': 'Guardian', '關係': 'Relation', '電話1': 'Phone1', '電話': 'Phone1', '手機': 'Phone1', '連絡電話': 'Phone1', '聯絡電話': 'Phone1', '電話2': 'Phone2', '備註': 'Note' };
+  var HMAP = { '班級': 'Class', '學生姓名': 'Name', '姓名': 'Name', '學生': 'Name', '父親姓名': 'Father', '父姓名': 'Father', '父親': 'Father', '父': 'Father', '父親電話': 'FatherPhone', '父電話': 'FatherPhone', '父親手機': 'FatherPhone',
+    '母親姓名': 'Mother', '母姓名': 'Mother', '母親': 'Mother', '母': 'Mother', '母親電話': 'MotherPhone', '母電話': 'MotherPhone', '母親手機': 'MotherPhone', '其他聯絡方式': 'Other', '其他聯絡': 'Other', '其他': 'Other',
+    '注意事項': 'Alert', '注意事項（過敏、特殊要求等）': 'Alert', '特別注意': 'Alert', '備註': 'Note' };
   function viewStuAdm() {
-    var h = '<form class="card" data-submit="stuImport"><h3 style="margin-top:0">📥 匯入學生名冊</h3><p class="muted" style="margin-top:0">請整理成 Excel 後另存為 CSV（第一列是欄位名稱）：<b>班級、學生姓名、家長、關係、電話1、電話2、備註</b>。「課後班」和「寒暑假簽到」共用同一份名冊。</p>' +
+    var h = '<form class="card" data-submit="stuImport"><h3 style="margin-top:0">📥 匯入學生名冊</h3><p class="muted" style="margin-top:0">請整理成 Excel 後另存為 CSV（第一列是欄位名稱）：<b>班級、學生姓名、父親姓名、父親電話、母親姓名、母親電話、其他聯絡方式、注意事項、備註</b>（欄位順序可以不同，系統依欄位名稱對應）。「課後班」和「寒暑假簽到」共用同一份名冊。</p>' +
       '<div class="row" style="margin-bottom:10px"><button type="button" class="btn ghost sm" data-act="stuTpl">⬇ 下載範本</button><input type="file" id="stufile" accept=".csv,.txt"></div>' +
       '<label class="f"><span>或把內容貼在這裡</span><textarea id="stutext" name="text" rows="5"></textarea></label><div class="muted" id="stuprev" style="margin-bottom:10px"></div>' +
       '<div class="row" style="margin-bottom:10px"><label class="row" style="gap:6px"><input type="radio" name="mode" value="replace" checked> 取代整份名冊</label><label class="row" style="gap:6px"><input type="radio" name="mode" value="append"> 接在現有名冊後面</label></div><button class="btn" id="stuimpbtn" disabled>匯入</button></form>';
@@ -223,9 +227,10 @@ function make(K) {
   }
   function renderStuAdm() {
     var l = $('#stuadmlist'); if (!l || !st.stu) return; var q = st.stuAdmQ.trim().toLowerCase();
-    var rows = st.stu.filter(function (r) { return !q || [r.Class, r.Name, r.Guardian, r.Phone1].join(' ').toLowerCase().indexOf(q) >= 0; }).slice(0, 300);
-    l.innerHTML = rows.length ? '<div class="card scroll"><table class="tbl"><tr><th>班級</th><th>學生</th><th>家長</th><th>電話</th><th></th></tr>' + rows.map(function (r) {
-      return '<tr><td>' + esc(r.Class) + '</td><td><b>' + esc(r.Name) + '</b></td><td>' + esc(r.Guardian) + (r.Relation ? '（' + esc(r.Relation) + '）' : '') + '</td><td>' + esc(r.Phone1) + '</td><td><button class="btn ghost sm" data-act="stuEdit" data-id="' + esc(r.StuID) + '">編輯</button> <button class="btn ghost sm" data-act="stuDel" data-id="' + esc(r.StuID) + '">刪除</button></td></tr>';
+    var rows = st.stu.filter(function (r) { return !q || [r.Class, r.Name, r.Father, r.Mother, r.FatherPhone, r.MotherPhone, r.Alert].join(' ').toLowerCase().indexOf(q) >= 0; }).slice(0, 300);
+    l.innerHTML = rows.length ? '<div class="card scroll"><table class="tbl"><tr><th>班級</th><th>學生</th><th>父親／母親</th><th>注意事項</th><th></th></tr>' + rows.map(function (r) {
+      var pr = function (lab, n, p) { return n || p ? lab + esc(n) + (p ? ' ' + esc(p) : '') : ''; };
+      return '<tr><td>' + esc(r.Class) + '</td><td><b>' + esc(r.Name) + '</b></td><td>' + [pr('父：', r.Father, r.FatherPhone), pr('母：', r.Mother, r.MotherPhone)].filter(String).join('<br>') + '</td><td>' + (r.Alert ? '⚠️ ' + esc(r.Alert) : '') + '</td><td><button class="btn ghost sm" data-act="stuEdit" data-id="' + esc(r.StuID) + '">編輯</button> <button class="btn ghost sm" data-act="stuDel" data-id="' + esc(r.StuID) + '">刪除</button></td></tr>';
     }).join('') + '</table></div>' + (st.stu.length > 300 ? '<div class="muted">只顯示前 300 筆，請用搜尋縮小範圍</div>' : '') : emptyMsg('沒有資料');
   }
   function prepImport(text) {
@@ -330,7 +335,7 @@ function make(K) {
         })));
       },
       review: async function (el) { await C('review', { signId: el.dataset.id, decision: el.dataset.d }); await loadRec(); A.renderView(); },
-      stuTpl: function () { download('學生名冊範本.csv', [['班級', '學生姓名', '家長', '關係', '電話1', '電話2', '備註'], ['企鵝班', '王小明', '王大明', '父親', '0912-345-678', '', '下課由爺爺接'], ['松鼠班', '李小華', '李美麗', '母親', '0933-222-111', '02-1234-5678', '花生過敏']]); },
+      stuTpl: function () { download('學生名冊範本.csv', [['班級', '學生姓名', '父親姓名', '父親電話', '母親姓名', '母親電話', '其他聯絡方式', '注意事項', '備註'], ['企鵝班', '王小明', '王大明', '0912-345-678', '李美麗', '0933-222-111', '阿嬤 0955-111-222', '花生過敏，不能吃堅果類', '下課由爺爺接'], ['松鼠班', '李小華', '', '', '李美麗', '0933-222-111', '', '', '']]); },
       stuNew: function () { stuForm({}); },
       stuEdit: function (el) { stuForm(st.stu.filter(function (r) { return r.StuID === el.dataset.id; })[0] || {}); },
       stuDel: async function (el) { if (!await ask('確定刪除這位學生的資料嗎？', '刪除')) return; await C('studentDelete', { id: el.dataset.id }); st.stu = (await Q('students')).students; A.renderView(); }
@@ -364,8 +369,8 @@ function make(K) {
   });
   function stuForm(r) {
     A.openModal('<h3>' + (r.StuID ? '編輯學生' : '新增學生') + '</h3><form data-submit="stuSave"><input type="hidden" name="StuID" value="' + esc(r.StuID || '') + '"><div class="grid2">' + A.classSelect('Class', r.Class || '', true) + field('學生姓名', 'Name', r.Name || '', { req: true, max: 50 }) + '</div><div class="grid2">' +
-      field('家長／監護人', 'Guardian', r.Guardian || '', { max: 50 }) + field('關係', 'Relation', r.Relation || '', { max: 20, ph: '例如：母親' }) + '</div><div class="grid2">' + field('電話1', 'Phone1', r.Phone1 || '', { max: 30 }) + field('電話2', 'Phone2', r.Phone2 || '', { max: 30 }) + '</div>' +
-      field('備註（接送、過敏等）', 'Note', r.Note || '', { max: 200 }) + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">儲存</button></div></form>', { mclose: A.closeModal });
+      field('父親姓名', 'Father', r.Father || '', { max: 50 }) + field('父親電話', 'FatherPhone', r.FatherPhone || '', { max: 30 }) + '</div><div class="grid2">' + field('母親姓名', 'Mother', r.Mother || '', { max: 50 }) + field('母親電話', 'MotherPhone', r.MotherPhone || '', { max: 30 }) + '</div>' +
+      field('其他聯絡方式', 'Other', r.Other || '', { max: 300, ph: '例如：阿嬤 0955-111-222' }) + field('⚠️ 注意事項（過敏、特殊要求等）', 'Alert', r.Alert || '', { type: 'textarea', max: 300 }) + field('備註', 'Note', r.Note || '', { max: 300 }) + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">儲存</button></div></form>', { mclose: A.closeModal });
   }
 }
 
