@@ -33,7 +33,7 @@ function toast(msg, kind) { var d = document.createElement('div'); if (kind === 
 function call(action, params) {
   busy(true);
   return api(action, params).then(function (d) { if (d && d.message) toast(d.message); return d; }, function (e) {
-    if (e.code === 'AUTH') { S.token = null; S.user = null; store('tok', null); renderLogin(); toast(e.message, 'err'); }
+    if (e.code === 'AUTH') { S.token = null; S.user = null; store('tok', null); store('meSnap', null); renderLogin(); toast(e.message, 'err'); }
     else if (e.code !== 'HOLD') toast(e.message, 'err');
     throw e;
   }).then(function (d) { busy(false); return d; }, function (e) { busy(false); throw e; });
@@ -168,7 +168,7 @@ function renderView() {
 }
 async function refresh() { try { await loadCurrent(); } catch (e) { return; } renderShell(); renderView(); }
 async function enter(data) {
-  S.token = data.token || S.token; S.user = data.user; S.settings = data.settings; S.modules = data.modules || []; store('tok', S.token);
+  S.token = data.token || S.token; S.user = data.user; S.settings = data.settings; S.modules = data.modules || []; store('tok', S.token); saveSnap();
   await go('home');
 }
 
@@ -252,7 +252,7 @@ function showCodes(created, skipped) {
 // ───────── 事件 ─────────
 var actions = {
   toActivate: renderActivate1, toLogin: function () { renderLogin(); },
-  logout: async function () { try { await api('logout'); } catch (e) {} S.token = null; S.user = null; store('tok', null); renderLogin(); },
+  logout: async function () { try { await api('logout'); } catch (e) {} S.token = null; S.user = null; store('tok', null); store('meSnap', null); renderLogin(); },
   newUser: function () { userForm(); },
   editUser: function (el) { userForm(S.users.filter(function (u) { return u.UserID === el.dataset.id; })[0]); },
   resetCode: async function (el) {
@@ -315,11 +315,26 @@ document.addEventListener('change', function (e) {
 // ───────── 啟動 ─────────
 window.App = { S: S, $: $, esc: esc, api: api, call: call, ask: ask, toast: toast, openModal: openModal, closeModal: closeModal, field: field, classSelect: classSelect, formData: formData,
   emptyMsg: emptyMsg, parseCSV: parseCSV, decodeBuf: decodeBuf, registerModule: registerModule, go: go, refresh: refresh, renderView: renderView, isStaff: isStaff, isAdmin: isAdmin, ROLE: ROLE, store: store, showCode: showCode };
+// 為了開頁面時不用等後台：把上次的「身分、設定、功能清單」存在這台電腦，下次先用它畫出首頁，同時在背景向後台確認。
+// （只存姓名、身分、功能清單，不含密碼。後台仍會逐項檢查權限，這份只用來先顯示畫面。）
+function saveSnap() { store('meSnap', JSON.stringify({ user: S.user, settings: S.settings, modules: S.modules })); }
 window.addEventListener('load', async function () {
-  var tok = store('tok');
+  var tok = store('tok'), snap = null;
+  if (tok) { try { snap = JSON.parse(store('meSnap') || 'null'); } catch (e) { snap = null; } }
+  if (tok && snap && snap.user && snap.settings) {
+    S.token = tok; S.user = snap.user; S.settings = snap.settings; S.modules = snap.modules || [];
+    go('home'); // 先顯示
+    try {
+      var d0 = await api('me'); S.user = d0.user; S.settings = d0.settings; S.modules = d0.modules || []; saveSnap();
+      if (S.view === 'home') { renderShell(); renderView(); }
+    } catch (e) {
+      if (e.code === 'AUTH' || e.code === 'DENY') { S.token = null; S.user = null; store('tok', null); store('meSnap', null); renderLogin(); toast('登入已逾時，請重新登入', 'err'); }
+    }
+    return;
+  }
   if (tok) {
     S.token = tok;
-    try { var d = await api('me'); S.user = d.user; S.settings = d.settings; S.modules = d.modules || []; await go('home'); return; }
+    try { var d = await api('me'); S.user = d.user; S.settings = d.settings; S.modules = d.modules || []; saveSnap(); await go('home'); return; }
     catch (e) { S.token = null; store('tok', null); }
   }
   renderLogin();
