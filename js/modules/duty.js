@@ -233,13 +233,25 @@ function make(K) {
       return '<tr><td>' + esc(r.Class) + '</td><td><b>' + esc(r.Name) + '</b></td><td>' + [pr('父：', r.Father, r.FatherPhone), pr('母：', r.Mother, r.MotherPhone)].filter(String).join('<br>') + '</td><td>' + (r.Alert ? '⚠️ ' + esc(r.Alert) : '') + '</td><td><button class="btn ghost sm" data-act="stuEdit" data-id="' + esc(r.StuID) + '">編輯</button> <button class="btn ghost sm" data-act="stuDel" data-id="' + esc(r.StuID) + '">刪除</button></td></tr>';
     }).join('') + '</table></div>' + (st.stu.length > 300 ? '<div class="muted">只顯示前 300 筆，請用搜尋縮小範圍</div>' : '') : emptyMsg('沒有資料');
   }
+  // 欄位名稱辨識：先找完全相同的，再用關鍵字猜（例如「父 聯絡方式」「母親電話」「爸爸手機」）
+  function colKey(h) {
+    var s = String(h).replace(/[\s\u3000]/g, ''); if (HMAP[s]) return HMAP[s];
+    var tel = /電話|手機|聯絡|聯繫|行動/.test(s);
+    if (/其他/.test(s)) return 'Other';
+    if (/父|爸/.test(s)) return tel ? 'FatherPhone' : 'Father';
+    if (/母|媽/.test(s)) return tel ? 'MotherPhone' : 'Mother';
+    return '';
+  }
+  function cleanCell(v) { v = String(v == null ? '' : v).trim(); return /^(n\/?a|無|沒有|none|[-—－]+)$/i.test(v) ? '' : v; } // 「N/A」之類代表沒有的，當作空白
   function prepImport(text) {
     var prev = $('#stuprev'), btn = $('#stuimpbtn'); st.imp = null; btn.disabled = true;
     var rows = A.parseCSV(text || ''); if (rows.length < 2) { prev.textContent = text && text.trim() ? '至少要有欄位名稱和一列資料' : ''; return; }
-    var map = rows[0].map(function (h) { return HMAP[String(h).replace(/\s/g, '')] || ''; });
+    var map = rows[0].map(colKey);
     if (map.indexOf('Class') < 0 || map.indexOf('Name') < 0) { prev.textContent = '找不到「班級」或「學生姓名」欄位，請確認第一列是欄位名稱'; return; }
-    st.imp = rows.slice(1).map(function (r) { var o = {}; map.forEach(function (k, i) { if (k) o[k] = (r[i] || '').trim(); }); return o; }).filter(function (o) { return o.Class || o.Name; });
-    prev.textContent = '讀到 ' + st.imp.length + ' 位學生。例如：' + st.imp.slice(0, 3).map(function (o) { return o.Class + ' ' + o.Name; }).join('、'); btn.disabled = !st.imp.length;
+    st.imp = rows.slice(1).map(function (r) { var o = {}; map.forEach(function (k, i) { if (k) o[k] = cleanCell(r[i]); }); return o; }).filter(function (o) { return o.Class || o.Name; });
+    var n = function (k) { return st.imp.filter(function (o) { return o[k]; }).length; };
+    var skip = rows[0].filter(function (h, i) { return !map[i] && String(h).trim(); });
+    prev.textContent = '讀到 ' + st.imp.length + ' 位學生（父電話 ' + n('FatherPhone') + ' 筆、母電話 ' + n('MotherPhone') + ' 筆、其他聯絡方式 ' + n('Other') + ' 筆）。' + (skip.length ? '沒有辨識的欄位（不會匯入）：' + skip.join('、') + '。' : '') + '例如：' + st.imp.slice(0, 3).map(function (o) { return o.Class + ' ' + o.Name; }).join('、'); btn.disabled = !st.imp.length;
   }
 
   // ───────── 載入、動作 ─────────
