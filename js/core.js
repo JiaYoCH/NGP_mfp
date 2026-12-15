@@ -62,7 +62,12 @@ function classSelect(name, val, req) {
 }
 function formData(form) { var o = {}; new FormData(form).forEach(function (v, k) { o[k] = v; }); return o; }
 var LOADING_MSGS = ['我很努力地在跑了............🏃', '小企鵝正搖搖擺擺地送資料來…🐧', '資料正在排隊洗手，馬上就好！🧼', '老師辛苦了，先喝口水，我來跑～💧', '正在翻找書櫃最上面那一層…📚', '小松鼠把資料藏起來了，找一下下🐿️', '請深呼吸三次，資料就到囉～😮‍💨', '正在幫資料戴好小帽子、排好隊…🎒', '放心，我沒有偷懶，只是腿短而已 🐢', '正在跟 Google 小聲說「拜託快一點」…🙏', '把積木一塊一塊疊好中…🧱', '今天也要笑一個喔，資料快好了 😊', '午睡時間還沒到，我再撐一下下 😪', '正在數有幾隻小綿羊…🐑'];
-function loadingHtml() { var m = LOADING_MSGS[Math.floor(Math.random() * LOADING_MSGS.length)]; return '<div class="empty loading" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span>' + esc(m) + '</span></div>'; }
+var LOADING_BAG = []; // 洗牌抽籤：14 句全部隨機輪流出現，抽完一輪才重新洗牌（不會連續重複）
+function nextLoadingMsg() {
+  if (!LOADING_BAG.length) { LOADING_BAG = LOADING_MSGS.slice(); for (var i = LOADING_BAG.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = LOADING_BAG[i]; LOADING_BAG[i] = LOADING_BAG[j]; LOADING_BAG[j] = t; } }
+  return LOADING_BAG.pop();
+}
+function loadingHtml() { var m = nextLoadingMsg(); return '<div class="empty loading" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span>' + esc(m) + '</span></div>'; }
 function emptyMsg(t) { return /^載入中/.test(t) ? loadingHtml() : '<div class="empty">' + esc(t) + '</div>'; }
 function parseCSV(text) {
   text = text.replace(/^﻿/, ''); var first = text.split(/\r?\n/)[0] || '', delim = first.indexOf('\t') >= 0 ? '\t' : ',';
