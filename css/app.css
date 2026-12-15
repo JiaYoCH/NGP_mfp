@@ -130,3 +130,5 @@ details.card>summary::-webkit-details-marker{display:none}
 .cal-d{font-weight:800;margin-bottom:2px}
 .cal-e{padding:1px 0;word-break:break-all}
 @media (max-width:620px){.cal{min-width:560px}.cal-c{min-height:78px;font-size:12px}}
+
+.stutbl{table-layout:fixed;min-width:640px}.stutbl td{word-break:break-all}.stutbl .sc-n{font-weight:600;line-height:1.5}.stutbl .sc-p{line-height:1.6;font-size:15px}.stutbl td,.stutbl th{vertical-align:top}
