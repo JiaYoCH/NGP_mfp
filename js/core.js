@@ -7,7 +7,7 @@
 (function () {
 'use strict';
 var CFG = window.APP_CONFIG || {};
-var ROLE = { 0: '管理者', 1: '後台管理員', 2: '使用者', 9: '無帳號借閱人' };
+var ROLE = { 0: '創建者', 1: '後台管理員', 2: '使用者', 9: '無帳號借閱人' };
 var S = { token: null, user: null, settings: { SchoolName: '校務平台', Classes: [] }, modules: [], view: 'home', mod: null, tab: null, lastTab: {},
   users: null, cfg: null, pq: '', peopleF: '' };
 var MODS = {};
