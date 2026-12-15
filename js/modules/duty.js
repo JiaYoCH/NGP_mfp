@@ -7,6 +7,41 @@
 var A = window.App, $ = A.$, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formData = A.formData, ask = A.ask, toast = A.toast;
 var WD = ['日', '一', '二', '三', '四', '五', '六'];
 
+// ── 政府公告的國定假日／休息日（來源：行政院人事行政總處辦公日曆的公開資料，經 GitHub 公開專案整理成 JSON；整年一個檔）──
+// 只讀取公開的假日資料，不會送出任何校內資料。抓不到時只標示週六日，並提示。成功抓到的存在這台電腦 7 天，之後不用重抓。
+var HOL_SRC = ['https://cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar/data/{y}.json', 'https://cdn.jsdelivr.net/gh/imsyuan/taiwan-holidays/data/{y}.json', 'https://cdn.jsdelivr.net/gh/jacktdry/TaiwanCalendar/docs/{y}.json'];
+var HOL = {}, HOL_PEND = {}; // HOL[年] = { ok:true, off:{日期:說明}, work:{日期:說明} } 或 { ok:false }
+function holNorm(d) { d = String(d); return /^\d{8}$/.test(d) ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8) : d; }
+function holParse(arr, y) {
+  var off = {}, work = {}, n = 0;
+  if (!Array.isArray(arr)) return null;
+  arr.forEach(function (r) {
+    if (!r || !r.date) return; var d = holNorm(r.date); if (d.slice(0, 4) !== String(y)) return; n++;
+    var wd = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay(), desc = String(r.description || '');
+    if (r.isHoliday) off[d] = desc; else if ((wd === 0 || wd === 6) && desc) work[d] = desc; // 週末卻要上班＝補班日
+  });
+  return n > 300 ? { ok: true, off: off, work: work } : null; // 一整年至少要有 300 多筆，否則視為資料不完整
+}
+function holLoad(y) {
+  if (HOL[y]) return Promise.resolve(HOL[y]);
+  if (HOL_PEND[y]) return HOL_PEND[y];
+  var key = 'hol' + y;
+  try { var c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && c.ok && Date.now() - c.t < 7 * 864e5) { HOL[y] = c; return Promise.resolve(c); } } catch (e) {}
+  var one = function (i) { // 三個來源同時問，誰先給出完整資料就用誰（任一個壞掉也不會拖慢）
+    var ctl = window.AbortController ? new AbortController() : null, to = setTimeout(function () { if (ctl) ctl.abort(); }, 4000);
+    return fetch(HOL_SRC[i].replace('{y}', y), ctl ? { signal: ctl.signal } : {}).then(function (r) { clearTimeout(to); return r.ok ? r.json() : null; }).catch(function () { clearTimeout(to); return null; })
+      .then(function (j) { return holParse(j, y); });
+  };
+  var first = function () { return new Promise(function (res) { var left = HOL_SRC.length; HOL_SRC.forEach(function (_, i) { one(i).then(function (p) { if (p) res(p); else if (--left === 0) res(null); }); }); }); };
+  HOL_PEND[y] = first().then(function (p) {
+    delete HOL_PEND[y];
+    if (p) { p.t = Date.now(); HOL[y] = p; try { localStorage.setItem(key, JSON.stringify(p)); } catch (e) {} return p; }
+    return { ok: false }; // 這次沒抓到不記住，下次進來再試
+  });
+  return HOL_PEND[y];
+}
+function holInfo(ds) { var h = HOL[ds.slice(0, 4)]; if (!h || !h.ok) return null; return h; }
+
 function fmtDate(d) { var p = String(d).split('-'), w = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); return p[0] + '/' + p[1] + '/' + p[2] + '（' + WD[w] + '）'; }
 function hm(s) { return s ? String(s).slice(11, 16) : ''; }
 function monthOf(d) { return String(d).slice(0, 7); }
@@ -193,18 +228,18 @@ function make(K) {
     };
     for (var i = 0; i < first; i++) cells += '<div class="cal-c cal-x"></div>';
     for (var d = 1; d <= days; d++) {
-      var ds = m + '-' + (d < 10 ? '0' : '') + d, list = by[ds] || [], wd = (first + d - 1) % 7, body = '';
+      var ds = m + '-' + (d < 10 ? '0' : '') + d, list = by[ds] || [], wd = (first + d - 1) % 7, body = '', hi = holInfo(ds), off = hi ? (hi.off[ds] !== undefined) : (wd === 0 || wd === 6), hname = hi ? (hi.off[ds] || '') : '', wk = hi && hi.work[ds] !== undefined;
       if (list.length) K.slots.forEach(function (sl) {
         var L = list.filter(function (v) { return v.Slot === sl; }), t = L.filter(function (v) { return !isAide(v.UserID); }), a = L.filter(function (v) { return isAide(v.UserID); });
         body += '<div class="cal-s">' + (K.slots.length > 1 ? '<b class="cal-sl">' + esc(sl) + '</b>' : '') +
           '<div class="cal-r"><i>師</i><div>' + (t.length ? t.map(nm).join('') : '<span class="muted">—</span>') + '</div></div>' +
           '<div class="cal-r cal-a"><i>助</i><div>' + (a.length ? a.map(nm).join('') : '<span class="muted">—</span>') + '</div></div></div>';
       });
-      cells += '<div class="cal-c' + (wd === 0 || wd === 6 ? ' cal-we' : '') + (ds === today ? ' cal-today' : '') + (list.length ? ' cal-has" data-act="calDay" data-src="' + src + '" data-d="' + ds : '') + '"><div class="cal-d">' + d + '</div>' + body + '</div>';
+      cells += '<div class="cal-c' + (off ? ' cal-off' : '') + (ds === today ? ' cal-today' : '') + (list.length ? ' cal-has" data-act="calDay" data-src="' + src + '" data-d="' + ds : '') + '"><div class="cal-d">' + d + (hname ? ' <span class="cal-hn">' + esc(hname) + '</span>' : '') + (wk ? ' <span class="cal-wk">補班</span>' : '') + '</div>' + body + '</div>';
     }
     var people = {}; rows.forEach(function (v) { people[v.SubName || v.Name] = 1; });
-    return '<div class="cal-wrap"><div class="cal">' + WD.map(function (w, i) { return '<div class="cal-h' + (i === 0 || i === 6 ? ' cal-we' : '') + '">' + w + '</div>'; }).join('') + cells + '</div></div>' +
-      '<div class="muted" style="margin:8px 2px 0;font-size:13px">這個月共 ' + rows.length + ' 筆班、' + Object.keys(people).length + ' 位人員。「師」是老師，「助」是班級為「' + AIDE + '」的人；點有班的那一天可看詳細。' + (src === 'sch' ? '<b>綠色粗體</b>是您的班。' : '') + '✅ 已簽到，⚠️ 已過時間未簽到，「（代）」是代課。</div>';
+    return '<div class="cal-wrap"><div class="cal">' + WD.map(function (w, i) { return '<div class="cal-h' + (i === 0 || i === 6 ? ' cal-hw' : '') + '">' + w + '</div>'; }).join('') + cells + '</div></div>' +
+      '<div class="muted" style="margin:8px 2px 0;font-size:13px">' + (holInfo(m + '-01') ? '<span class="cal-redtxt">紅色</span>是政府公告的國定假日與休息日（資料來源：行政院人事行政總處辦公日曆），「補班」是週末要上班的日子。<br>' : '<span class="cal-redtxt">⚠️ 暫時抓不到政府公告的假日資料，目前只把週六、日標成紅色；國定假日請自行留意。</span><br>') + '這個月共 ' + rows.length + ' 筆班、' + Object.keys(people).length + ' 位人員。「師」是老師，「助」是班級為「' + AIDE + '」的人；點有班的那一天可看詳細。' + (src === 'sch' ? '<b>綠色粗體</b>是您的班。' : '') + '✅ 已簽到，⚠️ 已過時間未簽到，「（代）」是代課。</div>';
   }
   function admList() {
     if (!st.adm) return emptyMsg('載入中…');
@@ -283,8 +318,8 @@ function make(K) {
 
   // ───────── 載入、動作 ─────────
   async function loadPeople() { if (!st.people) st.people = (await Q('people')).people; st.pmap = {}; st.people.forEach(function (p) { st.pmap[p.UserID] = p.Class; }); }
-  async function loadSched() { var r = monthRange(st.month); var P = await Promise.all([Q('schedule', { from: r.from, to: r.to }), loadPeople()]); st.sch = P[0]; }
-  async function loadAdm() { var r = monthRange(st.am); st.adm = await Q('schedule', { from: r.from, to: r.to }); }
+  async function loadSched() { var r = monthRange(st.month); var P = await Promise.all([Q('schedule', { from: r.from, to: r.to }), loadPeople(), holLoad(+st.month.slice(0, 4))]); st.sch = P[0]; }
+  async function loadAdm() { var r = monthRange(st.am); var P = await Promise.all([Q('schedule', { from: r.from, to: r.to }), holLoad(+st.am.slice(0, 4))]); st.adm = P[0]; }
   async function loadRec() { st.rec = await Q('records', { from: st.rf.from, to: st.rf.to }); }
   function doSignResult() { return A.refresh(); }
 

@@ -140,3 +140,5 @@ details.card>summary::-webkit-details-marker{display:none}
 .cal-r.cal-a>i{background:#e0a030}.cal-r>div{display:flex;flex-wrap:wrap;gap:0 6px;min-width:0}
 .cal-n{word-break:keep-all;white-space:nowrap}.cal-me{font-weight:800;color:var(--brand,#1f8f86)}
 .cal .cal-c{min-height:104px}.cal{min-width:760px!important}
+.cal-off{background:#fff1f0;border-color:#f3c4c0}.cal-off .cal-d{color:#c0392b}.cal-hn{font-weight:700;font-size:11px;color:#c0392b}.cal-wk{font-size:11px;font-weight:700;color:#fff;background:#8a8f98;border-radius:4px;padding:0 4px}
+.cal-hw{color:#c0392b}.cal-redtxt{color:#c0392b;font-weight:700}
