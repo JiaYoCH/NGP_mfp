@@ -49,6 +49,12 @@ function peopleChecks(people, picked) {
     return '<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" name="mem" value="' + esc(p.UserID) + '"' + (picked.indexOf(p.UserID) >= 0 ? ' checked' : '') + '><span>' + esc(p.Name) + (p.Class ? ' <span class="meta">' + esc(p.Class) + '</span>' : '') + '</span></label>';
   }).join('') + '</div>';
 }
+function syncAll() { // 「全選」框跟著各單位的勾選狀態變化（全部勾＝打勾、部分勾＝半選）
+  var all = document.getElementById('unitall'); if (!all) return;
+  var xs = document.querySelectorAll('input[name=unit]'), n = Array.prototype.filter.call(xs, function (x) { return x.checked; }).length;
+  all.checked = xs.length > 0 && n === xs.length; all.indeterminate = n > 0 && n < xs.length;
+  var c = document.getElementById('unitallcnt'); if (c) c.textContent = '已選 ' + n + ' / ' + xs.length + ' 個單位';
+}
 function checked(form, name) { return Array.prototype.map.call(form.querySelectorAll('input[name=' + name + ']:checked'), function (x) { return x.value; }); }
 
 A.registerModule({
@@ -62,14 +68,20 @@ A.registerModule({
     if (tab === 'new' || tab === 'units') st.units = await A.api('circ.units');
     if (tab !== 'new' && tab !== 'units') st.d = await A.api('circ.list');
   },
+  onChange: function (e) {
+    var t = e.target;
+    if (t.id === 'unitall') { Array.prototype.forEach.call(document.querySelectorAll('input[name=unit]'), function (x) { x.checked = t.checked; }); syncAll(); }
+    else if (t.name === 'unit') syncAll();
+  },
   mount: function () {
+    syncAll();
     Array.prototype.forEach.call(document.querySelectorAll('details[data-cid]'), function (d) { d.addEventListener('toggle', function () { st.open[d.dataset.cid] = d.open; }); });
   },
   render: function (tab) {
     if (tab === 'new') {
       if (!st.units) return emptyMsg('載入中…');
       return '<form class="card" data-submit="create"><h3 style="margin-top:0">發起傳閱</h3>' + field('主旨', 'Title', '', { req: true, max: 100 }) + field('內容（選填）', 'Body', '', { type: 'textarea' }) + AT.box(0) + field('截止日（選填）', 'Deadline', '', { type: 'date' }) +
-        '<div class="f"><span>傳閱給哪些單位 <em>*</em></span>' + st.units.units.map(function (u) {
+        '<div class="f"><span>傳閱給哪些單位 <em>*</em></span><label style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #eee;margin-bottom:2px"><input type="checkbox" id="unitall"><b>全選</b> <span class="meta" id="unitallcnt"></span></label>' + st.units.units.map(function (u) {
           return '<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" name="unit" value="' + esc(u.Name) + '"><span><b>' + esc(u.Name) + '</b> <span class="meta">' + u.members.length + ' 人' + (u.members.length ? '：' + esc(u.members.map(function (m) { return m.Name; }).join('、')) : '') + '</span></span></label>';
         }).join('') + '<div class="muted" style="margin-top:3px">同一位老師在多個單位，只需要閱畢一次；您自己不算收件人。</div></div><button class="btn">發起傳閱</button></form>';
     }
