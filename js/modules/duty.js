@@ -337,7 +337,7 @@ function make(K) {
       if (tab === 'today') st.ov = await Q('overview');
       else if (tab === 'sched') await loadSched();
       else if (tab === 'stu') { st.stuErr = ''; try { st.stu = (await Q('students')).students; } catch (e) { st.stu = null; st.stuErr = e.message || '目前無法查看'; } }
-      else if (tab === 'shifts') { await loadPeople(); await loadAdm(); }
+      else if (tab === 'shifts') { await Promise.all([loadPeople(), loadAdm()]); }
       else if (tab === 'records') await loadRec();
       else if (tab === 'stuadmin') st.stu = (await Q('students')).students;
     },

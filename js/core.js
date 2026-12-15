@@ -17,7 +17,27 @@ function store(k, v) { try { if (v === undefined) return localStorage.getItem(k)
 var isStaff = function () { return S.user && S.user.Role <= 1; }, isAdmin = function () { return S.user && S.user.Role === 0; };
 
 // ───────── 與後端溝通 ─────────
+// ───────── 讀取快取：看過的畫面再回去時先秒開舊資料，同時在背景向後台要最新的，有變動才更新畫面 ─────────
+var READ_RE = /^(library\.(books|mine|events|staffData|history|stockLog)|(asc|vac)\.(overview|schedule|people|students|records)|notice\.list|circ\.(list|units)|backup\.status|users|getSettings)$/;
+var RCACHE = {}, RCACHE_MAX_AGE = 600000, RCACHE_FRESH = 300;
+function cacheClear() { RCACHE = {}; }
 function api(action, params) {
+  if (!READ_RE.test(action)) { cacheClear(); return apiRaw(action, params); }
+  var key = S.token + '|' + action + '|' + JSON.stringify(params || {}), hit = RCACHE[key], now = Date.now();
+  if (hit && now - hit.t < RCACHE_MAX_AGE) {
+    if (now - hit.t > RCACHE_FRESH && !hit.busy) { // 資料有點舊了：背景偷偷要新的
+      hit.busy = true; var v0 = S.view + '|' + S.tab;
+      apiRaw(action, params).then(function (d) {
+        var j = JSON.stringify(d), cur = RCACHE[key]; if (!cur) return;
+        var changed = cur.json !== j; RCACHE[key] = { t: Date.now(), json: j };
+        if (changed && v0 === S.view + '|' + S.tab && !$('#modal-root').innerHTML && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) refresh();
+      }, function () { if (RCACHE[key]) RCACHE[key].busy = false; });
+    }
+    return Promise.resolve(JSON.parse(hit.json));
+  }
+  return apiRaw(action, params).then(function (d) { RCACHE[key] = { t: Date.now(), json: JSON.stringify(d) }; return d; });
+}
+function apiRaw(action, params) {
   var payload = JSON.stringify({ action: action, token: S.token, params: params || {} });
   if (!CFG.API_URL) return Promise.reject(new Error('網頁尚未設定後台網址（js/config.js 的 API_URL）'));
   return fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: payload, redirect: 'follow' })
@@ -204,7 +224,17 @@ function showWelcome() {
 }
 async function enter(data) {
   S.token = data.token || S.token; S.user = data.user; S.settings = data.settings; S.modules = data.modules || []; store('tok', S.token); saveSnap();
-  await go('home'); showWelcome();
+  await go('home'); showWelcome(); setTimeout(prefetchAll, 1500);
+}
+// 進首頁後趁空檔先把各功能最常看的資料抓進快取，點進去就不用等
+function prefetchAll() {
+  if (!S.token || !S.user) return;
+  var list = [], ids = (S.modules || []).map(function (m) { return m.id; });
+  if (ids.indexOf('library') >= 0) { list.push(['library.books']); list.push(['library.mine']); list.push(['library.events']); if (S.user.Role <= 1) list.push(['library.staffData']); }
+  ['asc', 'vac'].forEach(function (k) { if (ids.indexOf(k) >= 0) list.push([k + '.overview']); });
+  if (ids.indexOf('notice') >= 0) list.push(['notice.list', { limit: 100 }]);
+  if (ids.indexOf('circ') >= 0) list.push(['circ.list']);
+  var i = 0; (function next() { if (i >= list.length || !S.token) return; var x = list[i++]; api(x[0], x[1]).then(next, next); })();
 }
 
 // ───────── 個人資料 ─────────
