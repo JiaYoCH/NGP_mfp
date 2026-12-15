@@ -253,14 +253,14 @@ function bookForm(b) {
 }
 
 // ───────── 後台：出庫與入出庫紀錄 ─────────
-function userOpts(sel) { return st.sd.users.filter(function (u) { return u.Active || u.Status === '暫停借書'; }).map(function (u) { return '<option value="' + esc(u.UserID) + '"' + (u.UserID === sel ? ' selected' : '') + '>' + esc(u.Name) + (u.Role <= 1 ? '（後台）' : '') + '</option>'; }).join(''); }
+function userOpts(sel, staffOnly) { return st.sd.users.filter(function (u) { return (u.Active || u.Status === '暫停借書') && (!staffOnly || u.Role <= 1); }).map(function (u) { return '<option value="' + esc(u.UserID) + '"' + (u.UserID === sel ? ' selected' : '') + '>' + esc(u.Name) + (u.Role <= 1 ? '（後台）' : '') + '</option>'; }).join(''); }
 function viewStock() {
   var lg = st.stockLog || { rows: [], total: 0 }, me = S.user.UserID;
   var h = '<div class="card"><h3>出庫（單筆或批次）</h3><p class="muted" style="margin-top:0">書籍離開館藏時辦理：報廢、遺失、贈送／捐出或其他下架。借出中的書要先歸還（遺失除外）；出庫後老師看不到，預約會取消，編號不會再使用。同一批書若原因不同，請分批辦理。出庫完成後，系統會寄信通知同意人。</p>' +
     '<div class="grid2"><label class="f"><span>出庫方式<em>*</em></span><select id="outReason">' + OUT_REASONS.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label>' +
     '<label class="f"><span>經手人<em>*</em></span><select id="outHandler">' + userOpts(me) + '</select></label></div>' +
     '<label class="f"><span>詳細原因<em>*</em>（最多 300 字）</span><textarea id="outDetail" maxlength="300" placeholder="例如：封面與內頁嚴重破損，無法修復"></textarea></label>' +
-    '<label class="f"><span>同意人<em>*</em>（必須是後台管理員以上）</span><select id="outApprover"><option value="">請選擇同意人</option>' + userOpts('') + '</select></label><div id="outWarn" class="note warn" style="display:none;margin-bottom:12px">請與後台管理員確認後再出庫</div>' +
+    '<label class="f"><span>同意人<em>*</em>（必須是後台管理員以上）</span><select id="outApprover"><option value="">請選擇同意人</option>' + userOpts('', true) + '</select></label><div id="outWarn" class="note warn" style="display:none;margin-bottom:12px">請與後台管理員確認後再出庫</div>' +
     '<label class="f"><span>書籍：用掃碼機掃條碼，或輸入書名／圖書編號後按 Enter（可連續加入多本）</span><input id="outScan" list="dl-books-all" placeholder="🔎 掃描條碼…" autocomplete="off"></label>' +
     '<datalist id="dl-books-all">' + st.sd.books.map(function (b) { return '<option value="' + esc(b.Title + ' #' + b.BookID) + '" label="' + esc(b.Status) + '">'; }).join('') + '</datalist><div id="outList"></div></div>';
   h += '<div class="card"><h3>入出庫紀錄（' + lg.total + ' 筆' + (lg.total > lg.rows.length ? '，顯示最近 ' + lg.rows.length : '') + '）</h3><div class="toolbar"><select id="slk"><option value="">入庫＋出庫</option><option' + (st.slk === '入庫' ? ' selected' : '') + '>入庫</option><option' + (st.slk === '出庫' ? ' selected' : '') + '>出庫</option></select><input id="slq" type="search" placeholder="搜尋書名、編號、原因、經手人、同意人（按 Enter）" value="' + esc(st.slq) + '"></div>';
