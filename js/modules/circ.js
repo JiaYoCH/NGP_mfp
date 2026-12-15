@@ -10,18 +10,25 @@ var AT = A.attach;
 function C(a, p) { return A.call('circ.' + a, p || {}); }
 A.attach.loader('circ', function (id, fid) { return A.api('circ.file', { id: id, fileId: fid }); });
 function fmt(s) { return s ? String(s).slice(0, 16).replace(/-/g, '/') : ''; }
+function z2(n) { return (n < 10 ? '0' : '') + n; }
+function nowInput() { var d = new Date(); return d.getFullYear() + '-' + z2(d.getMonth() + 1) + '-' + z2(d.getDate()) + 'T' + z2(d.getHours()) + ':' + z2(d.getMinutes()); }
+function timeFields(start, end) {
+  return '<div class="row" style="gap:8px"><div style="flex:1">' + field('上架時間（預設為現在，可改成之後）', 'StartAt', start, { type: 'datetime-local', req: true }) + '</div><div style="flex:1">' + field('下架時間', 'EndAt', end, { type: 'datetime-local', req: true, hint: '到了下架時間，收件人就看不到這份傳閱，也不再提醒（只有發起人與後台管理員看得到）' }) + '</div></div>';
+}
 function chip(t, c) { return '<span class="chip ' + (c || '') + '">' + esc(t) + '</span>'; }
 function find(id) { return ((st.d && st.d.items) || []).filter(function (x) { return x.CircID === id; })[0]; }
 function stChip(it) {
   var h = it.Status === '已完成' ? chip('✅ 已完成', 'st-在館') : it.Status === '已結案' ? chip('🔒 已結案', '') : chip('進行中', 'st-預約');
   if (it.Overdue) h += chip('⚠️ 已逾期', 'st-逾期');
+  if (it.state === 'upcoming') h += chip('⏳ 尚未上架', 'st-預約');
+  if (it.state === 'ended') h += chip('📁 已下架', '');
   return h;
 }
 function card(it, open) {
   var pending = it.isRecipient && !it.myRead && it.Status === '進行中';
   if (st.open[it.CircID] !== undefined) open = st.open[it.CircID];
   var h = '<details class="card" data-cid="' + esc(it.CircID) + '"' + (open ? ' open' : '') + ' style="padding:0"><summary style="cursor:pointer;padding:14px 16px;list-style:none"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-weight:800;font-size:17px;flex:1;min-width:180px">' + (pending ? '🔔 ' : '') + esc(it.Title) + '</span>' + stChip(it) + '</div>' +
-    '<div class="meta">發起人：<b>' + esc(it.Initiator) + '</b> · ' + esc(fmt(it.CreatedAt)) + (it.Deadline ? ' · 截止 ' + esc(it.Deadline.replace(/-/g, '/')) : '') + ' · 已閱 ' + it.readCount + ' / ' + it.total + '</div></summary><div style="padding:0 16px 16px">';
+    '<div class="meta">發起人：<b>' + esc(it.Initiator) + '</b> · ' + esc(fmt(it.CreatedAt)) + (it.Deadline ? ' · 截止 ' + esc(it.Deadline.replace(/-/g, '/')) : '') + (it.StartAt ? ' · 上架 ' + esc(fmt(it.StartAt)) + '～下架 ' + esc(fmt(it.EndAt)) : '') + ' · 已閱 ' + it.readCount + ' / ' + it.total + '</div></summary><div style="padding:0 16px 16px">';
   if (it.Body) h += '<p style="white-space:pre-wrap;margin:0 0 12px;line-height:1.6">' + esc(it.Body) + '</p>';
   h += AT.view('circ', it.CircID, it.Files, it.Initiator);
   h += '<div class="meta" style="margin-bottom:8px">傳閱單位：' + it.unitStats.map(function (u) { return esc(u.Name) + '（' + u.read + '/' + u.total + '）'; }).join('、') + '</div>';
@@ -81,7 +88,7 @@ A.registerModule({
   render: function (tab) {
     if (tab === 'new') {
       if (!st.units) return emptyMsg('載入中…');
-      return '<form class="card" data-submit="create"><h3 style="margin-top:0">發起傳閱</h3>' + field('主旨', 'Title', '', { req: true, max: 100 }) + field('內容（選填）', 'Body', '', { type: 'textarea' }) + AT.box(0) + field('截止日（選填）', 'Deadline', '', { type: 'date' }) +
+      return '<form class="card" data-submit="create"><h3 style="margin-top:0">發起傳閱</h3>' + field('主旨', 'Title', '', { req: true, max: 100 }) + field('內容（選填）', 'Body', '', { type: 'textarea' }) + timeFields(nowInput(), '') + AT.box(0) + field('截止日（選填）', 'Deadline', '', { type: 'date' }) +
         '<div class="f"><span>傳閱給哪些單位 <em>*</em></span><label style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #eee;margin-bottom:2px"><input type="checkbox" id="unitall"><b>全選</b> <span class="meta" id="unitallcnt"></span></label>' + st.units.units.map(function (u) {
           return '<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" name="unit" value="' + esc(u.Name) + '"><span><b>' + esc(u.Name) + '</b> <span class="meta">' + u.members.length + ' 人' + (u.members.length ? '：' + esc(u.members.map(function (m) { return m.Name; }).join('、')) : '') + '</span></span></label>';
         }).join('') + '<div class="muted" style="margin-top:3px">同一位老師在多個單位，只需要閱畢一次；您自己不算收件人。</div></div><button class="btn">發起傳閱</button></form>';
@@ -93,7 +100,7 @@ A.registerModule({
     var d = st.d; if (!d) return emptyMsg('載入中…');
     if (tab === 'mine') return list(d.items.filter(function (x) { return x.isInitiator; }), '您還沒有發起過傳閱');
     if (tab === 'all') return list(d.items, '目前沒有任何傳閱');
-    var todo = d.items.filter(function (x) { return x.isRecipient && !x.myRead && x.Status === '進行中'; }), done = d.items.filter(function (x) { return x.isRecipient && (x.myRead || x.Status !== '進行中') && !(!x.myRead && x.Status === '進行中'); });
+    var todo = d.items.filter(function (x) { return x.state !== 'upcoming' && x.state !== 'ended' && x.isRecipient && !x.myRead && x.Status === '進行中'; }), done = d.items.filter(function (x) { return x.state !== 'upcoming' && x.state !== 'ended' && x.isRecipient && (x.myRead || x.Status !== '進行中') && !(!x.myRead && x.Status === '進行中'); });
     return '<div class="sectitle">待我閱讀（' + todo.length + '）</div>' + list(todo, '沒有等您閱讀的傳閱 🎉', true) + (done.length ? '<div class="sectitle">我已閱畢／已結束</div>' + list(done, '', false) : '');
   },
   actions: {
