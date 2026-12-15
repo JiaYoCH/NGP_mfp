@@ -61,7 +61,8 @@ function classSelect(name, val, req) {
   return field('所在班級', name, val || '', { type: 'select', options: [['', req ? '請選擇' : '（無／行政人員）']].concat(cls.map(function (c) { return [c, c]; })) });
 }
 function formData(form) { var o = {}; new FormData(form).forEach(function (v, k) { o[k] = v; }); return o; }
-function emptyMsg(t) { return '<div class="empty">' + esc(t) + '</div>'; }
+var LOADING = '<div class="empty loading" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>我很努力地在跑了............</div>';
+function emptyMsg(t) { return /^載入中/.test(t) ? LOADING : '<div class="empty">' + esc(t) + '</div>'; }
 function parseCSV(text) {
   text = text.replace(/^﻿/, ''); var first = text.split(/\r?\n/)[0] || '', delim = first.indexOf('\t') >= 0 ? '\t' : ',';
   var rows = [], row = [], cur = '', q = false;
@@ -151,7 +152,7 @@ async function go(view, tab) {
     S.mod = m; var tabs = m.tabs(S.user), ids = tabs.map(function (t) { return t.id; });
     S.tab = tab || (ids.indexOf(S.lastTab[m.id]) >= 0 ? S.lastTab[m.id] : ids[0]); S.lastTab[m.id] = S.tab;
   } else { S.mod = null; S.tab = null; }
-  renderShell(); $('#view').innerHTML = '<div class="empty">載入中…</div>';
+  renderShell(); $('#view').innerHTML = LOADING;
   try { await loadCurrent(); } catch (e) { if (e.code === 'AUTH') return; $('#view').innerHTML = emptyMsg('載入失敗：' + e.message); return; }
   renderShell(); renderView(); window.scrollTo(0, 0);
 }
