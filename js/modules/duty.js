@@ -129,16 +129,8 @@ function make(K) {
   // ───────── 排班表（唯讀） ─────────
   function viewSched() {
     if (!st.sch) return emptyMsg('載入中…');
-    var rows = st.sch.rows.filter(function (v) { return !st.onlyMe || v.mine || v.original; });
-    var by = {}, dates = []; rows.forEach(function (v) { if (!by[v.Date]) { by[v.Date] = []; dates.push(v.Date); } by[v.Date].push(v); });
-    var h = '<div class="toolbar"><input type="month" id="schm" value="' + esc(st.month) + '" style="max-width:220px"><label class="row" style="gap:6px"><input type="checkbox" id="schmine"' + (st.onlyMe ? ' checked' : '') + '> 只看我的班</label></div>';
-    if (!dates.length) return h + emptyMsg('這個月沒有排班');
-    return h + dates.map(function (d) {
-      return '<div class="card" style="padding:12px 18px;margin-bottom:8px"><b>' + esc(fmtDate(d)) + '</b><div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">' + by[d].map(function (v) {
-        var who = v.SubName ? esc(v.SubName) + ' <span class="muted">（代 ' + esc(v.Name) + '）</span>' : esc(v.Name);
-        return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + chip(v.Slot) + '<span' + (v.mine || v.original ? ' style="font-weight:800;color:var(--brand,#1f8f86)"' : '') + '>' + who + '</span>' + stateChip(v) + '</div>';
-      }).join('') + '</div></div>';
-    }).join('');
+    var h = '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost sm" data-act="smPrev" aria-label="上個月">‹</button><input type="month" id="schm" value="' + esc(st.month) + '" style="max-width:200px"><button class="btn ghost sm" data-act="smNext" aria-label="下個月">›</button><button class="btn ghost sm" data-act="smToday">回到本月</button><label class="row" style="gap:6px"><input type="checkbox" id="schmine"' + (st.onlyMe ? ' checked' : '') + '> 只看我的班</label></div>';
+    return h + calGrid(st.month, st.sch.rows.filter(function (v) { return !st.onlyMe || v.mine || v.original; }), 'sch');
   }
 
   // ───────── 學生連絡資訊（當班者與後台管理員） ─────────
@@ -184,22 +176,35 @@ function make(K) {
   // ───────── 後台：本月排班日曆 ─────────
   function shiftMonth(m, d) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1 + d; var dt = new Date(Date.UTC(y, mo, 1)); return dt.getUTCFullYear() + '-' + ('0' + (dt.getUTCMonth() + 1)).slice(-2); }
   function calView() {
-    var m = st.am, rows = st.adm ? st.adm.rows : null, today = localToday();
+    var m = st.am, rows = st.adm ? st.adm.rows : null;
     var head = '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost sm" data-act="amPrev" aria-label="上個月">‹</button><input type="month" id="admm" value="' + esc(m) + '" style="max-width:200px"><button class="btn ghost sm" data-act="amNext" aria-label="下個月">›</button><button class="btn ghost sm" data-act="amToday">回到本月</button></div>';
     if (!rows) return head + emptyMsg('載入中…');
-    var by = {}; rows.forEach(function (v) { (by[v.Date] = by[v.Date] || []).push(v); });
+    return head + calGrid(m, rows, 'adm');
+  }
+  // 月曆：每天分「老師」「學助」兩排（人數不限，會自動換行）；有排班的那天，學助那排一定保留，沒人就顯示「—」
+  var AIDE = '學助';
+  function isAide(uid) { var c = st.pmap && st.pmap[uid]; return c === AIDE; }
+  function calGrid(m, rows, src) {
+    var today = localToday(), by = {}; rows.forEach(function (v) { (by[v.Date] = by[v.Date] || []).push(v); });
     var first = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).getUTCDay(), days = +monthRange(m).to.slice(8, 10), cells = '';
+    var nm = function (v) {
+      var who = v.SubName ? v.SubName + '（代）' : v.Name, mark = v.State === '已簽到' ? ' ✅' : /^未簽到/.test(v.State || '') ? ' ⚠️' : '', me = v.mine || v.original;
+      return '<span class="cal-n' + (me ? ' cal-me' : '') + '">' + esc(who) + mark + '</span>';
+    };
     for (var i = 0; i < first; i++) cells += '<div class="cal-c cal-x"></div>';
     for (var d = 1; d <= days; d++) {
-      var ds = m + '-' + (d < 10 ? '0' : '') + d, list = (by[ds] || []).slice().sort(function (a, b) { return String(a.Slot) < String(b.Slot) ? -1 : String(a.Slot) > String(b.Slot) ? 1 : 0; }), wd = (first + d - 1) % 7;
-      cells += '<div class="cal-c' + (wd === 0 || wd === 6 ? ' cal-we' : '') + (ds === today ? ' cal-today' : '') + (list.length ? ' cal-has" data-act="calDay" data-d="' + ds : '') + '"><div class="cal-d">' + d + '</div>' + list.map(function (v) {
-        var who = v.SubName ? v.SubName + '（代）' : v.Name, mark = v.State === '已簽到' ? ' ✅' : /^未簽到/.test(v.State || '') ? ' ⚠️' : '';
-        return '<div class="cal-e">' + (K.slots.length > 1 ? '<b>' + esc(v.Slot) + '</b> ' : '') + esc(who) + mark + '</div>';
-      }).join('') + '</div>';
+      var ds = m + '-' + (d < 10 ? '0' : '') + d, list = by[ds] || [], wd = (first + d - 1) % 7, body = '';
+      if (list.length) K.slots.forEach(function (sl) {
+        var L = list.filter(function (v) { return v.Slot === sl; }), t = L.filter(function (v) { return !isAide(v.UserID); }), a = L.filter(function (v) { return isAide(v.UserID); });
+        body += '<div class="cal-s">' + (K.slots.length > 1 ? '<b class="cal-sl">' + esc(sl) + '</b>' : '') +
+          '<div class="cal-r"><i>師</i><div>' + (t.length ? t.map(nm).join('') : '<span class="muted">—</span>') + '</div></div>' +
+          '<div class="cal-r cal-a"><i>助</i><div>' + (a.length ? a.map(nm).join('') : '<span class="muted">—</span>') + '</div></div></div>';
+      });
+      cells += '<div class="cal-c' + (wd === 0 || wd === 6 ? ' cal-we' : '') + (ds === today ? ' cal-today' : '') + (list.length ? ' cal-has" data-act="calDay" data-src="' + src + '" data-d="' + ds : '') + '"><div class="cal-d">' + d + '</div>' + body + '</div>';
     }
-    var total = rows.length, people = {}; rows.forEach(function (v) { people[v.SubName || v.Name] = 1; });
-    return head + '<div class="cal-wrap"><div class="cal">' + WD.map(function (w, i) { return '<div class="cal-h' + (i === 0 || i === 6 ? ' cal-we' : '') + '">' + w + '</div>'; }).join('') + cells + '</div></div>' +
-      '<div class="muted" style="margin:8px 2px 0;font-size:13px">這個月共 ' + total + ' 筆班、' + Object.keys(people).length + ' 位人員。點有班的那一天可看詳細；' + (K.slots.length > 1 ? '字母是時段，' : '') + '✅ 已簽到，⚠️ 已過時間未簽到，「（代）」是代課。</div>';
+    var people = {}; rows.forEach(function (v) { people[v.SubName || v.Name] = 1; });
+    return '<div class="cal-wrap"><div class="cal">' + WD.map(function (w, i) { return '<div class="cal-h' + (i === 0 || i === 6 ? ' cal-we' : '') + '">' + w + '</div>'; }).join('') + cells + '</div></div>' +
+      '<div class="muted" style="margin:8px 2px 0;font-size:13px">這個月共 ' + rows.length + ' 筆班、' + Object.keys(people).length + ' 位人員。「師」是老師，「助」是班級為「' + AIDE + '」的人；點有班的那一天可看詳細。' + (src === 'sch' ? '<b>綠色粗體</b>是您的班。' : '') + '✅ 已簽到，⚠️ 已過時間未簽到，「（代）」是代課。</div>';
   }
   function admList() {
     if (!st.adm) return emptyMsg('載入中…');
@@ -277,8 +282,8 @@ function make(K) {
   }
 
   // ───────── 載入、動作 ─────────
-  async function loadPeople() { if (!st.people) st.people = (await Q('people')).people; }
-  async function loadSched() { var r = monthRange(st.month); st.sch = await Q('schedule', { from: r.from, to: r.to }); }
+  async function loadPeople() { if (!st.people) st.people = (await Q('people')).people; st.pmap = {}; st.people.forEach(function (p) { st.pmap[p.UserID] = p.Class; }); }
+  async function loadSched() { var r = monthRange(st.month); var P = await Promise.all([Q('schedule', { from: r.from, to: r.to }), loadPeople()]); st.sch = P[0]; }
   async function loadAdm() { var r = monthRange(st.am); st.adm = await Q('schedule', { from: r.from, to: r.to }); }
   async function loadRec() { st.rec = await Q('records', { from: st.rf.from, to: st.rf.to }); }
   function doSignResult() { return A.refresh(); }
@@ -345,10 +350,14 @@ function make(K) {
       amPrev: async function () { st.am = shiftMonth(st.am, -1); await loadAdm(); A.renderView(); },
       amNext: async function () { st.am = shiftMonth(st.am, 1); await loadAdm(); A.renderView(); },
       amToday: async function () { st.am = monthOf(localToday()); await loadAdm(); A.renderView(); },
+      smPrev: async function () { st.month = shiftMonth(st.month, -1); await loadSched(); A.renderView(); },
+      smNext: async function () { st.month = shiftMonth(st.month, 1); await loadSched(); A.renderView(); },
+      smToday: async function () { st.month = monthOf(localToday()); await loadSched(); A.renderView(); },
       calDay: function (el) {
-        var d = el.dataset.d, list = ((st.adm && st.adm.rows) || []).filter(function (v) { return v.Date === d; });
+        var d = el.dataset.d, src = el.dataset.src === 'sch' ? st.sch : st.adm, list = ((src && src.rows) || []).filter(function (v) { return v.Date === d; });
+        list = list.slice().sort(function (a, b) { return (isAide(a.UserID) ? 1 : 0) - (isAide(b.UserID) ? 1 : 0); });
         A.openModal('<h3>' + esc(fmtDate(d)) + '</h3>' + list.map(function (v) {
-          return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eee">' + (K.slots.length > 1 ? chip(v.Slot) : '') + '<b>' + esc(v.SubName ? v.SubName : v.Name) + '</b>' + (v.SubName ? '<span class="muted">（代 ' + esc(v.Name) + '）</span>' : '') + stateChip(v) + '</div>';
+          return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eee">' + (K.slots.length > 1 ? chip(v.Slot) : '') + '<span class="chip">' + (isAide(v.UserID) ? '學助' : '老師') + '</span><b>' + esc(v.SubName ? v.SubName : v.Name) + '</b>' + (v.SubName ? '<span class="muted">（代 ' + esc(v.Name) + '）</span>' : '') + stateChip(v) + '</div>';
         }).join('') + '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="mclose">關閉</button></div>');
       },
       delSel: async function () {

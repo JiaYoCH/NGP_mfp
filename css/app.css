@@ -133,3 +133,10 @@ details.card>summary::-webkit-details-marker{display:none}
 
 .stutbl{table-layout:fixed;min-width:640px}.stutbl td{word-break:break-all}.stutbl .sc-n{font-weight:600;line-height:1.5}.stutbl .sc-p{line-height:1.6;font-size:15px}.stutbl td,.stutbl th{vertical-align:top}
 .stutbl .sc-n{min-height:1.5em}
+
+.cal-s{border-top:1px dashed var(--line);margin-top:3px;padding-top:3px}.cal-s:first-of-type{border-top:0}
+.cal-sl{display:inline-block;font-size:11px;color:var(--muted)}
+.cal-r{display:flex;gap:4px;align-items:flex-start;margin:1px 0}.cal-r>i{font-style:normal;flex:none;font-size:11px;font-weight:800;color:#fff;background:#8aa;border-radius:4px;padding:0 3px;line-height:1.5;margin-top:1px}
+.cal-r.cal-a>i{background:#e0a030}.cal-r>div{display:flex;flex-wrap:wrap;gap:0 6px;min-width:0}
+.cal-n{word-break:keep-all;white-space:nowrap}.cal-me{font-weight:800;color:var(--brand,#1f8f86)}
+.cal .cal-c{min-height:104px}.cal{min-width:760px!important}
