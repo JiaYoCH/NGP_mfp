@@ -18,7 +18,7 @@ var isStaff = function () { return S.user && S.user.Role <= 1; }, isAdmin = func
 
 // ───────── 與後端溝通 ─────────
 // ───────── 讀取快取：看過的畫面再回去時先秒開舊資料，同時在背景向後台要最新的，有變動才更新畫面 ─────────
-var READ_RE = /^(library\.(books|mine|events|staffData|history|stockLog)|(asc|vac)\.(overview|schedule|people|students|records)|notice\.list|circ\.(list|units)|backup\.status|dir\.list|users|getSettings)$/;
+var READ_RE = /^(library\.(books|mine|events|staffData|history|stockLog)|(asc|vac)\.(overview|schedule|people|students|records)|notice\.list|circ\.(list|units)|backup\.status|dir\.list|cal\.list|users|getSettings)$/;
 var RCACHE = {}, RCACHE_MAX_AGE = 600000, RCACHE_FRESH = 300;
 function cacheClear() { RCACHE = {}; }
 function api(action, params) {
@@ -294,7 +294,7 @@ function viewAdmin() {
     '<div class="card"><h3>📧 寄信與每日檢查</h3><p class="muted" style="margin-top:0">系統每天早上自動檢查（例如逾期提醒）。可先寄測試信確認信箱收得到，或立即手動執行一次檢查（已寄過的不會重複寄）。</p><div class="row"><button class="btn ghost" data-act="testMail">寄測試信給管理者</button><button class="btn ghost" data-act="runDaily">立即執行每日檢查</button></div></div>' +
     '<div class="card"><h3>👥 批次建立人員</h3><p class="muted" style="margin-top:0">貼上或選入人員名單（CSV／Excel 另存的文字檔），第一列為欄位名稱：姓名、班級、身分別（選填）、信箱（選填）、電話（選填）。班級必須先在上方「班級清單」設定好並儲存。建立後會列出每個人的啟用碼，可直接列印。</p>' +
     '<input type="file" id="usrfile" accept=".csv,.txt,.tsv" style="margin-bottom:10px"><textarea id="usrtext" placeholder="或把內容貼在這裡"></textarea><div id="usrprev" class="muted" style="margin:8px 0"></div><button class="btn" data-act="doImportUsers" id="usrbtn" disabled>確認建立</button></div>' +
-    '<div class="card"><h3>🧾 操作紀錄</h3><button class="btn ghost" data-act="showLog">顯示最近 200 筆</button><div id="loglist" class="scroll" style="margin-top:10px"></div></div>';
+    '<div class="card"><h3>🧾 操作紀錄</h3><div class="muted" style="margin:-4px 0 8px">誰在什麼時候做了什麼（借還書、改名單、改行事曆、改設定等）。可依人、動作、關鍵字篩選。</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-act="showLog">載入最近 500 筆</button></div><div id="loglist" style="margin-top:10px"></div></div>';
 }
 var UMAP = { '姓名': 'Name', 'name': 'Name', '班級': 'Class', 'class': 'Class', '身分別': 'Note', '身分': 'Note', '職稱': 'Note', '信箱': 'Email', 'email': 'Email', '電子郵件': 'Email', '電話': 'Phone', 'phone': 'Phone', '權限': 'Role', '層級': 'Role' };
 var usrRows = [];
@@ -316,6 +316,20 @@ function showCodes(created, skipped) {
 }
 
 // ───────── 事件 ─────────
+var LOGD = null, LOGN = 100;
+function logFiltered() {
+  var a = ($('#lgActor') || {}).value || '', k = (($('#lgQ') || {}).value || '').trim().toLowerCase(), t = ($('#lgAct') || {}).value || '';
+  return LOGD.filter(function (x) { return (!a || x.Actor === a) && (!t || x.Action === t) && (!k || (x.Actor + ' ' + x.Action + ' ' + x.Detail).toLowerCase().indexOf(k) >= 0); });
+}
+function renderLog(full) {
+  if (!LOGD) return; var box = $('#loglist');
+  if (full) {
+    var uniq = function (f) { var m = {}; LOGD.forEach(function (x) { if (x[f]) m[x[f]] = 1; }); return Object.keys(m).sort(); };
+    box.innerHTML = '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><select id="lgActor"><option value="">全部的人</option>' + uniq('Actor').map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select><select id="lgAct"><option value="">全部動作</option>' + uniq('Action').map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select><input id="lgQ" placeholder="搜尋關鍵字" style="min-width:160px"></div><div id="lgTbl" class="scroll"></div>';
+  }
+  var rows = logFiltered(), show = rows.slice(0, LOGN);
+  $('#lgTbl').innerHTML = '<div class="muted" style="margin-bottom:6px">符合 ' + rows.length + ' 筆（共載入 ' + LOGD.length + ' 筆）</div>' + (rows.length ? '<table class="tbl"><tr><th>時間</th><th>操作者</th><th>動作</th><th>內容</th></tr>' + show.map(function (x) { return '<tr><td style="white-space:nowrap">' + esc(x.Time) + '</td><td>' + esc(x.Actor) + '</td><td>' + esc(x.Action) + '</td><td>' + esc(x.Detail) + '</td></tr>'; }).join('') + '</table>' : '<div class="muted">沒有符合的紀錄</div>') + (rows.length > show.length ? '<div style="text-align:center;margin-top:8px"><button class="btn ghost" data-act="logMore">再顯示 100 筆</button></div>' : '');
+}
 var actions = {
   toActivate: renderActivate1, toLogin: function () { renderLogin(); },
   logout: async function () { try { await api('logout'); } catch (e) {} WELCOMED = false; S.token = null; S.user = null; store('tok', null); store('meSnap', null); renderLogin(); },
@@ -329,7 +343,8 @@ var actions = {
   mclose: closeModal,
   testMail: function () { call('testMail'); },
   runDaily: async function () { if (await ask('現在就執行一次每日檢查？（已寄過的不會重複寄）', '執行')) await call('runDaily'); },
-  showLog: async function () { var r = await call('getLog'); $('#loglist').innerHTML = '<table class="tbl"><tr><th>時間</th><th>操作者</th><th>動作</th><th>內容</th></tr>' + r.rows.map(function (x) { return '<tr><td style="white-space:nowrap">' + esc(x.Time) + '</td><td>' + esc(x.Actor) + '</td><td>' + esc(x.Action) + '</td><td>' + esc(x.Detail) + '</td></tr>'; }).join('') + '</table>'; },
+  showLog: async function () { LOGD = (await call('getLog', { limit: 500 })).rows; LOGN = 100; renderLog(true); },
+  logMore: function () { LOGN += 100; renderLog(); },
   doImportUsers: async function () {
     var btn = $('#usrbtn'); btn.disabled = true;
     try { var r = await call('importUsers', { rows: usrRows }); $('#usrtext').value = ''; $('#usrprev').textContent = ''; usrRows = []; showCodes(r.created, r.skipped); }
@@ -368,6 +383,7 @@ document.addEventListener('input', function (e) {
   var id = e.target.id;
   if (id === 'pq') { S.pq = e.target.value; var pos = e.target.selectionStart; renderView(); var n = $('#pq'); n.focus(); n.setSelectionRange(pos, pos); return; }
   if (id === 'usrtext') { prepUsers(e.target.value); return; }
+  if (id === 'lgQ') { LOGN = 100; renderLog(); return; }
   if (S.mod && S.mod.onInput) S.mod.onInput(e);
 });
 document.addEventListener('keydown', function (e) { if (S.mod && S.mod.onKey) S.mod.onKey(e); });
@@ -375,6 +391,7 @@ document.addEventListener('change', function (e) {
   var id = e.target.id;
   if (id === 'pf') { S.peopleF = e.target.value; renderView(); return; }
   if (id === 'usrfile' && e.target.files[0]) { var fu = new FileReader(); fu.onload = function () { var t = decodeBuf(fu.result); $('#usrtext').value = t; prepUsers(t); }; fu.readAsArrayBuffer(e.target.files[0]); return; }
+  if (e.target.id === 'lgActor' || e.target.id === 'lgAct') { LOGN = 100; renderLog(); }
   if (S.mod && S.mod.onChange) S.mod.onChange(e);
 });
 
@@ -384,7 +401,11 @@ window.App = { S: S, $: $, esc: esc, api: api, call: call, ask: ask, toast: toas
 // 為了開頁面時不用等後台：把上次的「身分、設定、功能清單」存在這台電腦，下次先用它畫出首頁，同時在背景向後台確認。
 // （只存姓名、身分、功能清單，不含密碼。後台仍會逐項檢查權限，這份只用來先顯示畫面。）
 function saveSnap() { store('meSnap', JSON.stringify({ user: S.user, settings: S.settings, modules: S.modules })); }
+// 先「敲一下」後台把它叫醒（Apps Script 閒置後第一次要等幾秒），打開頁面時、以及停留在頁面時每 4 分鐘一次
+function pingApi() { try { if (CFG.API_URL && !document.hidden) fetch(CFG.API_URL + '?ping=1', { mode: 'no-cors' }).catch(function () {}); } catch (e) {} }
+setInterval(pingApi, 240000); document.addEventListener('visibilitychange', function () { if (!document.hidden) pingApi(); });
 window.addEventListener('load', async function () {
+  pingApi();
   var tok = store('tok'), snap = null;
   if (tok) { try { snap = JSON.parse(store('meSnap') || 'null'); } catch (e) { snap = null; } }
   if (tok && snap && snap.user && snap.settings) {

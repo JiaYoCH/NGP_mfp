@@ -463,4 +463,5 @@ function make(K) {
 
 make({ id: 'asc', name: '課後班簽到', slots: ['1H', '2H'], needOut: false });
 make({ id: 'vac', name: '寒暑假簽到', slots: ['全日'], needOut: true });
+window.App.hol = { load: holLoad, info: holInfo }; // 行事曆也要用國定假日資料
 })();

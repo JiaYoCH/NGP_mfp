@@ -162,3 +162,5 @@ details.card>summary::-webkit-details-marker{display:none}
 .wl-it{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 12px;margin:5px 0;font-size:15px;line-height:1.45;cursor:pointer;color:inherit}
 .wl-it:hover{background:#f3fbfa}.wl-more{font-size:13px;color:var(--muted);padding:0 4px}.wl-red{color:#c0392b}
 .nnew{font-size:12px}
+.ev{margin:2px 0;padding:1px 5px;border-radius:6px;background:#e8f1ff;color:#1d4f9c;font-size:12px;font-weight:700;line-height:1.35;word-break:break-all}.ev i{font-style:normal;font-weight:600;opacity:.8}
+.ev-cl{background:#e3f4f2;color:#15706a}.ev-me{background:#fff4d6;color:#8a5a00}.ev-sh{background:#e6f4ea;color:#1b7a43}
