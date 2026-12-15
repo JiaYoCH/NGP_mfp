@@ -359,12 +359,15 @@ A.registerModule({
     if (user.Role <= 1) t = t.concat([{ id: 'import', label: '📥 入庫' }, { id: 'stock', label: '📦 出庫與紀錄' }]);
     return t;
   },
-  load: async function (tab) {
-    if (A.isStaff() && (STAFF_TABS.indexOf(tab) >= 0 || !st.sd)) st.sd = await Q('staffData');
-    if (tab === 'books') st.books = (await Q('books')).books;
-    else if (tab === 'mine') { st.mine = await Q('mine'); st.ev = (await Q('events')).events; }
-    else if (tab === 'hist') st.hist = (await Q('history')).rows;
-    else if (tab === 'stock') st.stockLog = await Q('stockLog', { kind: st.slk, q: st.slq });
+  load: async function (tab) { // 需要的資料同時向後台要，不要一個等一個（每次請求都要等後台啟動，排隊會變很慢）
+    var jobs = [], r = {};
+    if (A.isStaff() && (STAFF_TABS.indexOf(tab) >= 0 || !st.sd)) jobs.push(Q('staffData').then(function (d) { r.sd = d; }));
+    if (tab === 'books') jobs.push(Q('books').then(function (d) { r.books = d.books; }));
+    else if (tab === 'mine') { jobs.push(Q('mine').then(function (d) { r.mine = d; })); jobs.push(Q('events').then(function (d) { r.ev = d.events; })); }
+    else if (tab === 'hist') jobs.push(Q('history').then(function (d) { r.hist = d.rows; }));
+    else if (tab === 'stock') jobs.push(Q('stockLog', { kind: st.slk, q: st.slq }).then(function (d) { r.stockLog = d; }));
+    await Promise.all(jobs);
+    Object.keys(r).forEach(function (k) { st[k] = r[k]; });
   },
   render: function (tab) {
     return { books: viewBooks, mine: viewMine, desk: viewDesk, loans: viewLoans, resv: viewResv, renew: viewRenew, bookmgr: viewBookMgr, hist: viewHist, import: viewImport, stock: viewStock }[tab]();
