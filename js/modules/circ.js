@@ -8,6 +8,7 @@ var A = window.App, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formDat
 var st = { d: null, units: null, open: {} };
 var AT = A.attach;
 function C(a, p) { return A.call('circ.' + a, p || {}); }
+A.attach.loader('circ', function (id, fid) { return A.api('circ.file', { id: id, fileId: fid }); });
 function fmt(s) { return s ? String(s).slice(0, 16).replace(/-/g, '/') : ''; }
 function chip(t, c) { return '<span class="chip ' + (c || '') + '">' + esc(t) + '</span>'; }
 function find(id) { return ((st.d && st.d.items) || []).filter(function (x) { return x.CircID === id; })[0]; }
@@ -22,7 +23,7 @@ function card(it, open) {
   var h = '<details class="card" data-cid="' + esc(it.CircID) + '"' + (open ? ' open' : '') + ' style="padding:0"><summary style="cursor:pointer;padding:14px 16px;list-style:none"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-weight:800;font-size:17px;flex:1;min-width:180px">' + (pending ? '🔔 ' : '') + esc(it.Title) + '</span>' + stChip(it) + '</div>' +
     '<div class="meta">發起人：<b>' + esc(it.Initiator) + '</b> · ' + esc(fmt(it.CreatedAt)) + (it.Deadline ? ' · 截止 ' + esc(it.Deadline.replace(/-/g, '/')) : '') + ' · 已閱 ' + it.readCount + ' / ' + it.total + '</div></summary><div style="padding:0 16px 16px">';
   if (it.Body) h += '<p style="white-space:pre-wrap;margin:0 0 12px;line-height:1.6">' + esc(it.Body) + '</p>';
-  if ((it.Files || []).length) h += '<div class="row" style="margin:0 0 12px;gap:8px;flex-wrap:wrap"><div class="meta" style="width:100%">附件由 ' + esc(it.Initiator) + ' 上傳，請確認是可信任的來源再開啟。</div>' + it.Files.map(function (x) { return '<button type="button" class="btn ghost sm" data-act="dl" data-id="' + esc(it.CircID) + '" data-fid="' + esc(x.id) + '">📎 ' + esc(x.name) + '（' + AT.size(x.size) + '）</button>'; }).join('') + '</div>';
+  h += AT.view('circ', it.CircID, it.Files, it.Initiator);
   h += '<div class="meta" style="margin-bottom:8px">傳閱單位：' + it.unitStats.map(function (u) { return esc(u.Name) + '（' + u.read + '/' + u.total + '）'; }).join('、') + '</div>';
   if (it.unread.length && (it.isInitiator || it.canManage)) h += '<div class="meta" style="margin-bottom:8px">⏳ 還沒閱畢：' + esc(it.unread.join('、')) + '</div>';
   if (it.reads.length) h += '<div style="border-top:1px solid #eee;margin-top:6px">' + it.reads.map(function (r) {

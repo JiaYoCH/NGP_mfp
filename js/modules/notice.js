@@ -8,6 +8,7 @@ var A = window.App, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formDat
 var st = { d: null, limit: 100 };
 var AT = A.attach, fileBox = AT.box, readFiles = AT.read, busy = AT.busy, saveBlob = AT.save, sizeTxt = AT.size;
 function C(a, p) { return A.call('notice.' + a, p || {}); }
+A.attach.loader('notice', function (id, fid) { return A.api('notice.file', { id: id, fileId: fid }); });
 function fmt(s) { return s ? String(s).slice(0, 16).replace(/-/g, '/') : ''; }
 function chip(t, c) { return '<span class="chip ' + (c || '') + '">' + esc(t) + '</span>'; }
 function card(n) {
@@ -16,7 +17,7 @@ function card(n) {
     (req && (n.mine || staff) ? chip('🕓 申請置頂中', 'st-預約') : '') + (n.PinState === '置頂被駁回' && n.mine ? chip('置頂被駁回', 'st-逾期') : '') + '</div>' +
     '<div class="meta">公告人：<b>' + esc(n.Author) + '</b> · ' + esc(fmt(n.CreatedAt)) + (n.EditedAt ? ' · 已修改 ' + esc(fmt(n.EditedAt)) : '') + '</div>' +
     '<p style="white-space:pre-wrap;margin:10px 0 0;line-height:1.6">' + esc(n.Body) + '</p>' +
-    ((n.Files || []).length ? '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><div class="meta" style="width:100%">附件由 ' + esc(n.Author) + ' 上傳，請確認是可信任的來源再開啟。</div>' + n.Files.map(function (x) { return '<button type="button" class="btn ghost sm" data-act="dl" data-id="' + esc(n.NoticeID) + '" data-fid="' + esc(x.id) + '">📎 ' + esc(x.name) + '（' + sizeTxt(x.size) + '）</button>'; }).join('') + '</div>' : '');
+    AT.view('notice', n.NoticeID, n.Files, n.Author);
   var b = '', id = ' data-id="' + esc(n.NoticeID) + '"';
   if (n.canManage) b += '<button class="btn ghost sm" data-act="edit"' + id + '>✏️ 修改</button><button class="btn ghost sm" data-act="remove"' + id + '>🗑 刪除</button>';
   if (pinned) { if (staff) b += '<button class="btn ghost sm" data-act="unpin"' + id + '>取消置頂</button>'; }

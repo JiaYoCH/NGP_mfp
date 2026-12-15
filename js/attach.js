@@ -31,5 +31,44 @@ function saveBlob(name, mime, b64) {
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u], { type: mime || 'application/octet-stream' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
 }
 
-A.attach = { box: fileBox, read: readFiles, busy: busy, save: saveBlob, size: sizeTxt, max: MAX_FILES };
+// ── 顯示附件：圖片直接顯示在內容裡（點一下放大）；文件類檔案（PDF、Word、Excel…）用下載按鈕 ──
+var IMG_EXT = /\.(jpe?g|png|gif)$/i, LOADERS = {}, CACHE = {};
+function isImg(x) { return IMG_EXT.test(x.name || ''); }
+function viewFiles(kind, id, files, who) {
+  files = files || []; if (!files.length) return '';
+  var imgs = files.filter(isImg), docs = files.filter(function (x) { return !isImg(x); }), h = '';
+  if (imgs.length) h += '<div class="aimgs">' + imgs.map(function (x) {
+    var c = CACHE[x.id];
+    return '<figure class="aimg-f"><img class="aimg" alt="' + esc(x.name) + '" data-k="' + esc(kind) + '" data-id="' + esc(id) + '" data-fid="' + esc(x.id) + '"' + (c ? ' src="' + c.url + '"' : ' data-lz="1"') + '>' + (c ? '' : '<div class="aimg-wait muted">圖片載入中…</div>') + '</figure>';
+  }).join('') + '</div>';
+  if (docs.length) h += '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><div class="meta" style="width:100%">附件由 ' + esc(who) + ' 上傳，請確認是可信任的來源再開啟。</div>' + docs.map(function (x) {
+    return '<button type="button" class="btn ghost sm" data-act="dl" data-id="' + esc(id) + '" data-fid="' + esc(x.id) + '">⬇ 下載 ' + esc(x.name) + '（' + sizeTxt(x.size) + '）</button>'; }).join('') + '</div>';
+  return h;
+}
+function blobUrl(r) {
+  var bin = atob(r.data), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  var m = /\.png$/i.test(r.name) ? 'image/png' : /\.gif$/i.test(r.name) ? 'image/gif' : 'image/jpeg';
+  return URL.createObjectURL(new Blob([u], { type: m }));
+}
+function loadImg(img) {
+  if (!img.dataset.lz) return; img.removeAttribute('data-lz'); var fid = img.dataset.fid, ld = LOADERS[img.dataset.k], wait = img.parentNode && img.parentNode.querySelector('.aimg-wait');
+  if (CACHE[fid]) { img.src = CACHE[fid].url; if (wait) wait.remove(); return; }
+  if (!ld) return;
+  ld(img.dataset.id, fid).then(function (r) { var c = CACHE[fid] = { url: blobUrl(r), name: r.name }; img.src = c.url; if (wait) wait.remove(); })
+    .catch(function () { if (wait) wait.textContent = '圖片載入失敗，請重新整理再試'; });
+}
+var IO = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { IO.unobserve(e.target); loadImg(e.target); } }); }, { rootMargin: '300px' }) : null;
+function scan(root) { Array.prototype.forEach.call((root || document).querySelectorAll('img[data-lz]'), function (img) { if (IO) IO.observe(img); else loadImg(img); }); }
+new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) if (ms[i].addedNodes.length) { scan(); return; } }).observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener('click', function (e) { // 點圖片放大
+  var im = e.target.closest && e.target.closest('img.aimg'); if (!im || !im.src || im.dataset.lz) return;
+  var c = CACHE[im.dataset.fid], ov = document.createElement('div'); ov.className = 'aimg-ov';
+  ov.innerHTML = '<div class="aimg-bar"><a class="btn sm" href="' + im.src + '" download="' + esc(c ? c.name : 'image') + '">⬇ 下載圖片</a><button type="button" class="btn ghost sm">✕ 關閉</button></div><img src="' + im.src + '" alt="">';
+  ov.addEventListener('click', function (ev) { if (ev.target === ov || ev.target.tagName === 'BUTTON') ov.remove(); });
+  document.addEventListener('keydown', function esc_(ev) { if (ev.key === 'Escape') { ov.remove(); document.removeEventListener('keydown', esc_); } });
+  document.body.appendChild(ov);
+});
+function setLoader(kind, fn) { LOADERS[kind] = fn; }
+
+A.attach = { box: fileBox, read: readFiles, busy: busy, save: saveBlob, size: sizeTxt, max: MAX_FILES, view: viewFiles, loader: setLoader, isImg: isImg };
 })();

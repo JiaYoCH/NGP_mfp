@@ -142,3 +142,10 @@ details.card>summary::-webkit-details-marker{display:none}
 .cal .cal-c{min-height:104px}.cal{min-width:760px!important}
 .cal-off{background:#fff1f0;border-color:#f3c4c0}.cal-off .cal-d{color:#c0392b}.cal-hn{font-weight:700;font-size:11px;color:#c0392b}.cal-wk{font-size:11px;font-weight:700;color:#fff;background:#8a8f98;border-radius:4px;padding:0 4px}
 .cal-hw{color:#c0392b}.cal-redtxt{color:#c0392b;font-weight:700}
+
+.aimgs{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.aimg-f{margin:0;max-width:100%}
+.aimg{display:block;max-width:100%;max-height:460px;border-radius:12px;border:1px solid var(--line);cursor:zoom-in;background:#f4f6f6;min-height:60px;min-width:120px}
+.aimg-wait{font-size:13px;padding:2px 4px}
+.aimg-ov{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+.aimg-ov>img{max-width:96vw;max-height:84vh;object-fit:contain;border-radius:8px;background:#fff}
+.aimg-bar{display:flex;gap:10px}.aimg-bar a{text-decoration:none}
