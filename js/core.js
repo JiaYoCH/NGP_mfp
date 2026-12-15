@@ -233,7 +233,7 @@ function prefetchAll() {
   var list = [], ids = (S.modules || []).map(function (m) { return m.id; });
   if (ids.indexOf('library') >= 0) { list.push(['library.books']); list.push(['library.mine']); list.push(['library.events']); if (S.user.Role <= 1) list.push(['library.staffData']); }
   ['asc', 'vac'].forEach(function (k) { if (ids.indexOf(k) >= 0) list.push([k + '.overview']); });
-  if (ids.indexOf('notice') >= 0) list.push(['notice.list', { limit: 100 }]);
+  if (ids.indexOf('notice') >= 0) list.push(['notice.list', { limit: 10 }]);
   if (ids.indexOf('circ') >= 0) list.push(['circ.list']);
   var i = 0; (function next() { if (i >= list.length || !S.token) return; var x = list[i++]; api(x[0], x[1]).then(next, next); })();
 }

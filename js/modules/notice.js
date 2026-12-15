@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 var A = window.App, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formData = A.formData, ask = A.ask;
-var st = { d: null, limit: 100 };
+var st = { d: null, limit: 10 };
 var AT = A.attach, fileBox = AT.box, readFiles = AT.read, busy = AT.busy, saveBlob = AT.save, sizeTxt = AT.size;
 function C(a, p) { return A.call('notice.' + a, p || {}); }
 A.attach.loader('notice', function (id, fid) { return A.api('notice.file', { id: id, fileId: fid }); });
@@ -86,7 +86,7 @@ A.registerModule({
     if (chk && box) chk.addEventListener('change', function () { box.style.display = chk.checked ? '' : 'none'; });
   },
   actions: {
-    more: async function () { st.limit += 100; await reload(); A.renderView(); },
+    more: async function () { st.limit += 10; await reload(); A.renderView(); },
     edit: function (el) {
       var n = find(el.dataset.id); if (!n) return;
       A.openModal('<h3>修改公告</h3><form data-submit="editSave"><input type="hidden" name="id" value="' + esc(n.NoticeID) + '">' + field('主旨', 'Title', n.Title, { req: true, max: 100 }) + field('內容', 'Body', n.Body, { type: 'textarea', req: true }) +
@@ -108,7 +108,7 @@ A.registerModule({
       var d = formData(f); delete d.files; d.pin = f.pin && f.pin.checked ? 1 : 0;
       try { d.NewFiles = await readFiles(f); } catch (e) { return A.toast(e.message, 'err'); }
       busy(f, true); try { await C('post', d); } finally { busy(f, false); }
-      st.limit = 100; A.go('mod:notice', 'list');
+      st.limit = 10; A.go('mod:notice', 'list');
     },
     editSave: async function (f) {
       var d = formData(f); delete d.files; delete d.rm; d.RemoveFiles = Array.prototype.map.call(f.querySelectorAll('input[name=rm]:checked'), function (x) { return x.value; });
