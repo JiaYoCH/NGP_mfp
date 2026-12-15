@@ -104,7 +104,7 @@ function stateChip(v) {
 }
 
 function make(K) {
-  var st = { ov: null, people: null, sch: null, month: '', onlyMe: false, stu: null, stuErr: '', stuQ: '', rec: null, rf: null, rp: '', rs: '', adm: null, am: '', chips: [], stuAdmQ: '', imp: null };
+  var st = { ov: null, people: null, sch: null, month: '', onlyMe: false, stu: null, stuErr: '', stuQ: '', rec: null, rf: null, rp: '', rs: '', adm: null, am: '', chips: [], achips: [], stuAdmQ: '', myFrom: '', myRows: null, room: '', aroom: '', rq: '', imp: null };
   var Q = function (a, p) { return A.api(K.id + '.' + a, p); };
   var C = function (a, p) { return A.call(K.id + '.' + a, p); };
   var me = function () { return A.S.user; };
@@ -131,7 +131,7 @@ function make(K) {
     if (v.InAt) info += '<span class="muted">簽到 ' + esc(hm(v.InAt)) + (v.InMode === '補打卡' ? '（補打卡）' : '') + '</span> ';
     if (K.needOut && v.OutAt) info += '<span class="muted">簽退 ' + esc(hm(v.OutAt)) + (v.OutMode === '補打卡' ? '（補簽退）' : '') + '</span>';
     if (v.tooEarly) info += '<span class="muted">還沒到簽到時間（' + esc(v.Open) + ' 起）</span>';
-    return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><b style="font-size:18px">' + esc(fmtDate(v.Date)) + '</b>' + chip(v.Slot) + stateChip(v) + '<span style="margin-left:auto">' + info + '</span></div>' +
+    return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><b style="font-size:18px">' + esc(fmtDate(v.Date)) + '</b>' + chip(v.Slot) + (v.Room ? chip('🏫 ' + v.Room) : '') + stateChip(v) + '<span style="margin-left:auto">' + info + '</span></div>' +
       whoLine(v) + (b ? '<div class="row" style="margin-top:10px">' + b + '</div>' : '') + '</div>';
   }
 
@@ -142,33 +142,51 @@ function make(K) {
       : '上班日 ' + o.windows['全日'].open + ' 起可以簽到、' + o.windows['全日'].outFrom + ' 以後簽退；超過時間或忘記打卡，請用「補打卡」。';
     var mine = o.mine, t = mine.filter(function (v) { return v.Date === o.today; });
     var need = mine.filter(function (v) { return v.Date < o.today && (v.canMakeupIn || v.canMakeupOut || /被退回/.test(v.State)); });
-    var later = mine.filter(function (v) { return v.Date > o.today; });
     var h = '<div class="card"><h3 style="margin-top:0">📅 今天 ' + esc(fmtDate(o.today)) + '　現在 ' + esc(o.now) + '</h3><p class="muted" style="margin:0">' + esc(wins) + '</p></div>';
-    h += '<div class="sectitle">我今天的班</div>' + (t.length ? t.map(shiftCard).join('') : emptyMsg('今天沒有您的班'));
+    h += '<div class="sectitle">今日排班</div>' + (t.length ? t.map(shiftCard).join('') : emptyMsg('今天沒有您的班'));
     if (need.length) h += '<div class="sectitle" style="color:#b9770e">需要補打卡的班（' + need.length + '）</div>' + need.map(shiftCard).join('');
-    h += '<div class="sectitle">今天全部的班表</div>' + todayTable(o);
-    h += '<div class="sectitle">我之後的班（需要代課可以在這裡找人）</div>' + (later.length ? later.slice(0, 20).map(shiftCard).join('') + (later.length > 20 ? '<div class="muted">只顯示最近 20 筆，完整請到「排班表」</div>' : '') : emptyMsg('近期沒有排班'));
+    var rg = myRange(), L = myList(rg);
+    h += '<div class="sectitle">我的排班（需要代課可以在這裡找人）</div>' +
+      '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost sm" data-act="myPrev" aria-label="前兩週">‹ 前兩週</button><input type="date" id="myfrom" value="' + esc(rg.from) + '" style="max-width:170px"><span class="muted">～ ' + esc(rg.to) + '</span><button class="btn ghost sm" data-act="myNext" aria-label="後兩週">後兩週 ›</button><button class="btn ghost sm" data-act="myToday">回到今天</button></div>' +
+      '<div class="muted" style="margin:-4px 2px 8px">一次顯示 2 週，用上面的按鈕或日期切換。</div>' +
+      (L ? (L.length ? L.map(shiftCard).join('') : emptyMsg('這兩週沒有排班')) : emptyMsg('載入中…'));
     return h;
   }
-  function todayTable(o) {
-    if (!o.todayRows.length) return emptyMsg('今天沒有人排班');
-    var by = {}; o.todayRows.forEach(function (v) { (by[v.Slot] = by[v.Slot] || []).push(v); });
-    return o.slots.filter(function (s) { return by[s]; }).map(function (s) {
-      return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><b>' + esc(s) + '</b><span class="muted">　' + esc(o.windows[s].open) + ' 起' + (K.id === 'asc' ? '，' + esc(o.windows[s].end) + ' 前簽到' : '') + '</span><div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px">' + by[s].map(function (v) {
-        var who = v.SubName ? v.SubName + '（代 ' + v.Name + '）' : v.Name, mark = v.InAt ? '✅ ' + hm(v.InAt) : (/補打卡/.test(v.State) ? '🕓' : '⏳');
-        return '<span class="chip' + (v.mine ? ' st-借出中' : '') + '">' + mark + ' ' + esc(who) + (K.needOut && v.OutAt ? '　🏁 ' + esc(hm(v.OutAt)) : '') + '</span>';
-      }).join('') + '</div></div>';
-    }).join('');
+  function addD(ds, n) { var p = String(ds).split('-'), d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)), z = function (x) { return (x < 10 ? '0' : '') + x; }; return d.getUTCFullYear() + '-' + z(d.getUTCMonth() + 1) + '-' + z(d.getUTCDate()); }
+  function myRange() { var f = st.myFrom || (st.ov && st.ov.today) || localToday(); return { from: f, to: addD(f, 13) }; }
+  function myList(rg) { // 近 30 天到 60 天後用首頁資料；超出就用 st.myRows（切換日期時才去查）
+    if (st.myRows && st.myRows.from === rg.from) return st.myRows.rows;
+    var o = st.ov; if (!o || rg.from < addD(o.today, -30) || rg.to > addD(o.today, 60)) return null;
+    return o.mine.filter(function (v) { return v.Date >= rg.from && v.Date <= rg.to; });
+  }
+  async function loadMy() {
+    var rg = myRange(); st.myRows = null; if (myList(rg)) return;
+    var r = await Q('schedule', { from: rg.from, to: rg.to });
+    st.myRows = { from: rg.from, rows: r.rows.filter(function (v) { return v.mine || v.original; }) };
   }
 
   // ───────── 排班表（唯讀） ─────────
+  // 教室：以系統管理設定的清單為順序，另外加上資料裡出現過的
+  function roomList(rows, extra) {
+    var L = (extra || []).slice(); (rows || []).forEach(function (v) { if (v.Room && L.indexOf(v.Room) < 0) L.push(v.Room); }); return L;
+  }
+  function roomSel(id, cur, list) { return '<select id="' + id + '" style="max-width:180px"><option value="">全部教室</option>' + list.map(function (r) { return '<option' + (cur === r ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select>'; }
+  function schRows() { // 排班表：依教室、「我的班表」篩選。我的班表 = 只留我上班那天、我所在教室的班（同教室的同事一起看得到）
+    var rows = (st.sch && st.sch.rows) || [];
+    if (st.room) rows = rows.filter(function (v) { return v.Room === st.room; });
+    if (st.onlyMe) {
+      var keys = {}; rows.forEach(function (v) { if (v.mine || v.original) keys[v.Date + '|' + (v.Room || '')] = 1; });
+      rows = rows.filter(function (v) { return keys[v.Date + '|' + (v.Room || '')]; });
+    }
+    return rows;
+  }
+  function admRows() { var rows = (st.adm && st.adm.rows) || []; return st.aroom ? rows.filter(function (v) { return v.Room === st.aroom; }) : rows; }
   function viewSched() {
     if (!st.sch) return emptyMsg('載入中…');
-    var h = '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost sm" data-act="smPrev" aria-label="上個月">‹</button><input type="month" id="schm" value="' + esc(st.month) + '" style="max-width:200px"><button class="btn ghost sm" data-act="smNext" aria-label="下個月">›</button><button class="btn ghost sm" data-act="smToday">回到本月</button><label class="row" style="gap:6px"><input type="checkbox" id="schmine"' + (st.onlyMe ? ' checked' : '') + '> 只看我的班</label></div>';
-    return h + calGrid(st.month, st.sch.rows.filter(function (v) { return !st.onlyMe || v.mine || v.original; }), 'sch');
+    var h = '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost sm" data-act="smPrev" aria-label="上個月">‹</button><input type="month" id="schm" value="' + esc(st.month) + '" style="max-width:200px"><button class="btn ghost sm" data-act="smNext" aria-label="下個月">›</button><button class="btn ghost sm" data-act="smToday">回到本月</button>' + roomSel('schroom', st.room, roomList(st.sch.rows, st.sch.rooms)) + '<label class="row" style="gap:6px"><input type="checkbox" id="schmine"' + (st.onlyMe ? ' checked' : '') + '> 我的班表</label></div>';
+    return h + calGrid(st.month, schRows(), 'sch');
   }
 
-  // ───────── 學生連絡資訊（當班者與後台管理員） ─────────
   function viewStu() {
     if (st.stuErr) return '<div class="card"><h3 style="margin-top:0">🔒 目前無法查看</h3><p class="muted" style="margin:0">' + esc(st.stuErr) + '</p></div>';
     if (!st.stu) return emptyMsg('載入中…');
@@ -182,7 +200,7 @@ function make(K) {
     l.innerHTML = cls.map(function (c) {
       return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><b style="font-size:17px">' + esc(c) + '</b><span class="muted">　' + by[c].length + ' 位</span><div class="scroll"><table class="tbl stutbl" style="margin-top:8px"><colgroup><col style="width:17%"><col style="width:20%"><col style="width:20%"><col style="width:25%"><col style="width:18%"></colgroup><tr><th>學生</th><th>父親</th><th>母親</th><th>其他聯絡方式</th><th>備註</th></tr>' + by[c].map(function (r) {
         var tel = function (p) { return p ? '<a href="tel:' + esc(p.replace(/[^0-9+]/g, '')) + '">' + esc(p) + '</a>' : ''; };
-        var who = function (n, p) { return p ? tel(p) : '<span class="muted">—</span>'; };
+        var who = function (n, p) { return (n ? '<div><b>' + esc(n) + '</b></div>' : '') + (p ? tel(p) : (n ? '' : '<span class="muted">—</span>')); };
         var alert = r.Alert ? '<div style="margin-top:4px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;padding:4px 8px;font-weight:700">⚠️ ' + esc(r.Alert) + '</div>' : '';
         return '<tr><td><b>' + esc(r.Name) + '</b>' + alert + '</td><td>' + who(r.Father, r.FatherPhone) + '</td><td>' + who(r.Mother, r.MotherPhone) + '</td><td>' + esc(r.Other) + '</td><td>' + esc(r.Note) + '</td></tr>';
       }).join('') + '</table></div></div>';
@@ -190,37 +208,41 @@ function make(K) {
   }
 
   // ───────── 後台：排班管理 ─────────
-  function peopleOpts() { return (st.people || []).map(function (p) { return '<option value="' + esc(p.Name) + '">' + esc(p.Class || '') + '</option>'; }).join(''); }
+  function peopleOpts(aide) { return (st.people || []).filter(function (p) { return (p.Class === AIDE) === !!aide; }).map(function (p) { return '<option value="' + esc(p.Name) + '">' + esc(p.Class || '') + '</option>'; }).join(''); }
   function viewShifts() {
     var slots = K.slots.length > 1 ? field('時段', 'slot', K.slots[0], { type: 'select', options: K.slots, req: true }) : '<input type="hidden" name="slot" value="' + esc(K.slots[0]) + '">';
     var today = localToday();
-    var h = '<datalist id="dl-duty">' + peopleOpts() + '</datalist>' +
+    var rooms = roomList(st.adm ? st.adm.rows : [], st.adm ? st.adm.rooms : []);
+    var roomF = rooms.length ? '<label class="f"><span>教室<em>*</em></span><select name="room" required><option value="">請選擇</option>' + rooms.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join('') + '</select></label>' : field('教室', 'room', '', { req: true, max: 30, hint: '建議先到「系統管理」設定教室清單，之後就能用選的' });
+    var h = '<datalist id="dl-duty">' + peopleOpts(false) + '</datalist><datalist id="dl-aide">' + peopleOpts(true) + '</datalist>' +
       '<div class="sectitle" style="margin-top:0">📅 本月排班日曆</div>' + calView() +
       '<div class="sectitle">新增排班</div>' +
-      '<form class="card" data-submit="shiftAdd"><h3 style="margin-top:0">➕ 快速排班</h3><p class="muted" style="margin-top:0">選日期範圍、星期、時段，再加入人員（老師與學助都可以），按一次就排好整段時間。同一天只排一天，起訖填同一天即可。</p>' +
+      '<form class="card" data-submit="shiftAdd"><h3 style="margin-top:0">➕ 快速排班</h3><p class="muted" style="margin-top:0">選日期範圍、星期、時段、教室，再加入老師與學助，按一次就排好整段時間。同一個人同一天只會排一次。同一天只排一天，起訖填同一天即可。</p>' +
       '<div class="grid2">' + field('開始日期', 'from', today, { type: 'date', req: true }) + field('結束日期', 'to', today, { type: 'date', req: true }) + '</div>' +
       '<div class="f"><span>星期</span><div class="row" style="gap:12px">' + [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<label class="row" style="gap:4px"><input type="checkbox" name="wd" value="' + d + '"' + (d >= 1 && d <= 5 ? ' checked' : '') + '> ' + WD[d] + '</label>'; }).join('') + '</div></div>' +
       slots +
-      '<div class="f"><span>排班人員（輸入姓名後按「加入」，可加多位）</span><div class="row"><input id="dpin" list="dl-duty" placeholder="例如：陳" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd">加入</button></div><div id="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml() + '</div></div>' +
+      roomF +
+      '<div class="f"><span>老師<em>*</em>（輸入姓名後按「加入」，可加多位）</span><div class="row"><input id="dpin" list="dl-duty" placeholder="例如：陳" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="t">加入</button></div><div id="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('t') + '</div></div>' +
+      '<div class="f"><span>學助<em>*</em>（班級為「' + AIDE + '」的人）</span><div class="row"><input id="dpin2" list="dl-aide" placeholder="例如：林" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="a">加入</button></div><div id="achips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('a') + '</div><label class="row" style="gap:6px;margin-top:6px"><input type="checkbox" name="noAide"> 這間教室沒有學助</label></div>' +
       field('備註（選填）', 'note', '', { max: 100 }) + '<button class="btn">排班</button></form>' +
-      '<form class="card" data-submit="shiftImport"><h3 style="margin-top:0">📋 貼上排班表</h3><p class="muted" style="margin-top:0">從 Excel 複製貼上，每行一筆：<b>' + (K.id === 'asc' ? '日期　時段　姓名' : '日期　姓名') + '</b>。例如 <code>' + (K.id === 'asc' ? '2026/12/14　1H　湯茱迪' : '2026/12/14　湯茱迪') + '</code>。姓名需和「人員」名單一致。有任何一行錯誤就整批不匯入。</p><label class="f"><textarea name="paste" rows="6" placeholder="貼在這裡"></textarea></label><button class="btn">匯入</button></form>' +
+      '<form class="card" data-submit="shiftImport"><h3 style="margin-top:0">📋 貼上排班表</h3><p class="muted" style="margin-top:0">從 Excel 複製貼上，每行一筆：<b>' + (K.id === 'asc' ? '日期　時段　教室　姓名' : '日期　教室　姓名') + '</b>。例如 <code>' + (K.id === 'asc' ? '2026/12/14　1H　A教室　湯茱迪' : '2026/12/14　A教室　湯茱迪') + '</code>。姓名需和「人員」名單一致。有任何一行錯誤就整批不匯入。</p><label class="f"><textarea name="paste" rows="6" placeholder="貼在這裡"></textarea></label><button class="btn">匯入</button></form>' +
       '<div class="sectitle">已排的班（可勾選刪除）</div>' + admList();
     return h;
   }
-  function chipsHtml() { return st.chips.length ? st.chips.map(function (c, i) { return '<span class="chip">' + esc(c.Name) + ' <button type="button" class="btn link" style="padding:0 0 0 4px" data-act="chipDel" data-i="' + i + '">✕</button></span>'; }).join('') : '<span class="muted">還沒有加入人員</span>'; }
+  function chipsHtml(g) { var L = g === 'a' ? st.achips : st.chips; return L.length ? L.map(function (c, i) { return '<span class="chip">' + esc(c.Name) + ' <button type="button" class="btn link" style="padding:0 0 0 4px" data-act="chipDel" data-g="' + g + '" data-i="' + i + '">✕</button></span>'; }).join('') : '<span class="muted">還沒有加入</span>'; }
   // ───────── 後台：本月排班日曆 ─────────
   function shiftMonth(m, d) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1 + d; var dt = new Date(Date.UTC(y, mo, 1)); return dt.getUTCFullYear() + '-' + ('0' + (dt.getUTCMonth() + 1)).slice(-2); }
   function calView() {
     var m = st.am, rows = st.adm ? st.adm.rows : null;
-    var head = '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost sm" data-act="amPrev" aria-label="上個月">‹</button><input type="month" id="admm" value="' + esc(m) + '" style="max-width:200px"><button class="btn ghost sm" data-act="amNext" aria-label="下個月">›</button><button class="btn ghost sm" data-act="amToday">回到本月</button></div>';
+    var head = '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost sm" data-act="amPrev" aria-label="上個月">‹</button><input type="month" id="admm" value="' + esc(m) + '" style="max-width:200px"><button class="btn ghost sm" data-act="amNext" aria-label="下個月">›</button><button class="btn ghost sm" data-act="amToday">回到本月</button>' + (rows ? roomSel('admroom', st.aroom, roomList(rows, st.adm.rooms)) : '') + '</div>';
     if (!rows) return head + emptyMsg('載入中…');
-    return head + calGrid(m, rows, 'adm');
+    return head + calGrid(m, admRows(), 'adm');
   }
   // 月曆：每天分「老師」「學助」兩排（人數不限，會自動換行）；有排班的那天，學助那排一定保留，沒人就顯示「—」
   var AIDE = '學助';
   function isAide(uid) { var c = st.pmap && st.pmap[uid]; return c === AIDE; }
   function calGrid(m, rows, src) {
-    var today = localToday(), by = {}; rows.forEach(function (v) { (by[v.Date] = by[v.Date] || []).push(v); });
+    var today = localToday(), by = {}, RL = ((src === 'sch' ? st.sch : st.adm) || {}).rooms || []; rows.forEach(function (v) { (by[v.Date] = by[v.Date] || []).push(v); });
     var first = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).getUTCDay(), days = +monthRange(m).to.slice(8, 10), cells = '';
     var nm = function (v) {
       var who = v.SubName ? v.SubName + '（代）' : v.Name, mark = v.State === '已簽到' ? ' ✅' : /^未簽到/.test(v.State || '') ? ' ⚠️' : '', me = v.mine || v.original;
@@ -230,10 +252,15 @@ function make(K) {
     for (var d = 1; d <= days; d++) {
       var ds = m + '-' + (d < 10 ? '0' : '') + d, list = by[ds] || [], wd = (first + d - 1) % 7, body = '', hi = holInfo(ds), off = hi ? (hi.off[ds] !== undefined) : (wd === 0 || wd === 6), hname = hi ? (hi.off[ds] || '') : '', wk = hi && hi.work[ds] !== undefined;
       if (list.length) K.slots.forEach(function (sl) {
-        var L = list.filter(function (v) { return v.Slot === sl; }), t = L.filter(function (v) { return !isAide(v.UserID); }), a = L.filter(function (v) { return isAide(v.UserID); });
-        body += '<div class="cal-s">' + (K.slots.length > 1 ? '<b class="cal-sl">' + esc(sl) + '</b>' : '') +
-          '<div class="cal-r"><i>師</i><div>' + (t.length ? t.map(nm).join('') : '<span class="muted">—</span>') + '</div></div>' +
-          '<div class="cal-r cal-a"><i>助</i><div>' + (a.length ? a.map(nm).join('') : '<span class="muted">—</span>') + '</div></div></div>';
+        var Ls = list.filter(function (v) { return v.Slot === sl; }), rs = []; if (!Ls.length) return;
+        Ls.forEach(function (v) { var r = v.Room || ''; if (rs.indexOf(r) < 0) rs.push(r); });
+        rs.sort(function (a, b) { var ia = RL.indexOf(a), ib = RL.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || (a < b ? -1 : a > b ? 1 : 0); });
+        rs.forEach(function (r) {
+          var L = Ls.filter(function (v) { return (v.Room || '') === r; }), t = L.filter(function (v) { return !isAide(v.UserID); }), a = L.filter(function (v) { return isAide(v.UserID); }), lab = [K.slots.length > 1 ? sl : '', r].filter(Boolean).join(' ');
+          body += '<div class="cal-s">' + (lab ? '<b class="cal-sl">' + esc(lab) + '</b>' : '') +
+            '<div class="cal-r"><i>師</i><div>' + (t.length ? t.map(nm).join('') : '<span class="muted">—</span>') + '</div></div>' +
+            '<div class="cal-r cal-a"><i>助</i><div>' + (a.length ? a.map(nm).join('') : '<span class="muted">—</span>') + '</div></div></div>';
+        });
       });
       cells += '<div class="cal-c' + (off ? ' cal-off' : '') + (ds === today ? ' cal-today' : '') + (list.length ? ' cal-has" data-act="calDay" data-src="' + src + '" data-d="' + ds : '') + '"><div class="cal-d">' + d + (hname ? ' <span class="cal-hn">' + esc(hname) + '</span>' : '') + (wk ? ' <span class="cal-wk">補班</span>' : '') + '</div>' + body + '</div>';
     }
@@ -243,35 +270,44 @@ function make(K) {
   }
   function admList() {
     if (!st.adm) return emptyMsg('載入中…');
-    var rows = st.adm.rows;
+    var rows = admRows();
     var head = '<div class="toolbar"><button class="btn ghost" data-act="delSel">🗑 刪除勾選的班</button></div>';
     if (!rows.length) return head + emptyMsg('這個月沒有排班');
-    return head + '<div class="card scroll"><table class="tbl"><tr><th></th><th>日期</th><th>時段</th><th>人員</th><th>狀態</th></tr>' + rows.map(function (v) {
-      return '<tr><td><input type="checkbox" class="selshift" value="' + esc(v.ShiftID) + '"></td><td>' + esc(fmtDate(v.Date)) + '</td><td>' + esc(v.Slot) + '</td><td>' + esc(v.Name) + (v.SubName ? '<div class="meta">→ 代課：' + esc(v.SubName) + '</div>' : '') + '</td><td>' + stateChip(v) + '</td></tr>';
+    return head + '<div class="card scroll"><table class="tbl"><tr><th></th><th>日期</th><th>時段</th><th>教室</th><th>人員</th><th>狀態</th></tr>' + rows.map(function (v) {
+      return '<tr><td><input type="checkbox" class="selshift" value="' + esc(v.ShiftID) + '"></td><td>' + esc(fmtDate(v.Date)) + '</td><td>' + esc(v.Slot) + '</td><td>' + esc(v.Room) + '</td><td>' + esc(v.Name) + (v.SubName ? '<div class="meta">→ 代課：' + esc(v.SubName) + '</div>' : '') + '</td><td>' + stateChip(v) + '</td></tr>';
     }).join('') + '</table></div>';
   }
 
   // ───────── 後台：簽到紀錄 ─────────
+  function isStaffU() { return me().Role <= 1; }
+  function recQ() { return (st.rq || '').trim().toLowerCase(); }
+  function recSummary() { var q = recQ(); return st.rec.summary.filter(function (x) { return !q || x.Name.toLowerCase().indexOf(q) >= 0; }); }
   function viewRecords() {
-    var f = st.rf, r = st.rec;
-    var h = '<div class="toolbar"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"><button class="btn" data-act="recGo">查詢</button><button class="btn" data-act="recXlsx">⬇ 匯出 Excel</button><button class="btn ghost" data-act="recCsv">⬇ 匯出 CSV</button></div>';
+    var f = st.rf, r = st.rec, staff = isStaffU();
+    var h = '<div class="toolbar"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"><button class="btn sm" data-act="recGo">查詢</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + (staff ? '<button class="btn ghost sm" data-act="payroll">💰 計畫薪資</button>' : '') + '</div>';
     if (!r) return h + emptyMsg('載入中…');
-    var pend = r.rows.filter(function (x) { return x.Review === '待核可'; });
+    if (!staff) h += '<div class="muted" style="margin:0 2px 8px">這裡只會顯示您自己的簽到紀錄。</div>';
+    var pend = staff ? r.rows.filter(function (x) { return x.Review === '待核可'; }) : [];
     if (pend.length) h += '<div class="card" style="border-color:#f0c36d"><h3 style="margin-top:0">🕓 待核可的補打卡（' + pend.length + '）</h3>' + pend.map(function (x) {
       return '<div style="padding:8px 0;border-top:1px solid #eee"><b>' + esc(x.SignerName) + '</b>　' + esc(fmtDate(x.Date)) + ' ' + esc(x.Slot) + '<div class="meta">' + (x.InMode === '補打卡' ? '補打卡：' + esc(x.InReason) : '') + (x.OutMode === '補打卡' ? ' 補簽退：' + esc(x.OutReason) : '') + '</div><div class="row" style="margin-top:6px"><button class="btn sm" data-act="review" data-id="' + esc(x.SignID) + '" data-d="核可">核可</button><button class="btn ghost sm" data-act="review" data-id="' + esc(x.SignID) + '" data-d="退回">退回</button></div></div>';
     }).join('') + '</div>';
-    h += '<div class="sectitle">每人統計（' + esc(r.from) + ' ～ ' + esc(r.to) + '）</div>' + (r.summary.length ? '<div class="card scroll"><table class="tbl"><tr><th>人員</th><th>應簽到</th><th>已簽到</th><th>補打卡</th><th>未簽到</th>' + (K.id === 'vac' ? '<th>晚到</th>' : '') + '</tr>' + r.summary.map(function (s) {
-      return '<tr><td><b>' + esc(s.Name) + '</b></td><td>' + s.total + '</td><td>' + s.signed + '</td><td>' + s.makeup + '</td><td' + (s.missed ? ' style="color:#c0392b;font-weight:800"' : '') + '>' + s.missed + '</td>' + (K.id === 'vac' ? '<td>' + s.late + '</td>' : '') + '</tr>';
-    }).join('') + '</table></div>' : emptyMsg('這段期間沒有排班'));
-    var names = {}; r.rows.forEach(function (x) { names[x.SignerName] = 1; });
-    h += '<div class="sectitle">明細</div><div class="toolbar"><select id="rfp"><option value="">全部人員</option>' + Object.keys(names).sort().map(function (n) { return '<option' + (st.rp === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select><select id="rfs"><option value="">全部狀態</option>' + ['已簽到', '補打卡', '未簽到', '缺簽退'].map(function (n) { return '<option' + (st.rs === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div><div id="reclist"></div>';
+    if (staff) h += '<div class="toolbar"><input id="rsearch" type="search" placeholder="搜尋人員姓名（只看部分人的時數）" value="' + esc(st.rq) + '"></div>';
+    h += '<div class="sectitle">' + (staff ? '每人統計' : '我的統計') + '（' + esc(r.from) + ' ～ ' + esc(r.to) + '）</div><div id="recsum"></div>';
+    h += '<div class="sectitle">明細</div><div class="toolbar"><select id="rfs"><option value="">全部狀態</option>' + ['已簽到', '補打卡', '未簽到', '缺簽退'].map(function (n) { return '<option' + (st.rs === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div><div id="reclist"></div>';
     return h;
   }
-  function recFiltered() { return st.rec.rows.filter(function (x) { return (!st.rp || x.SignerName === st.rp) && (!st.rs || x.State.indexOf(st.rs) >= 0 || (st.rs === '補打卡' && (x.InMode === '補打卡' || x.OutMode === '補打卡'))); }); }
+  function renderRecSum() {
+    var l = $('#recsum'); if (!l || !st.rec) return; var r = st.rec, L = recSummary();
+    l.innerHTML = L.length ? '<div class="card scroll"><table class="tbl"><tr><th>人員</th><th>應簽到</th><th>已簽到</th><th>補打卡</th><th>未簽到</th>' + (K.id === 'vac' ? '<th>晚到</th>' : '') + '</tr>' + L.map(function (s) {
+      return '<tr><td><b>' + esc(s.Name) + '</b></td><td>' + s.total + '</td><td>' + s.signed + '</td><td>' + s.makeup + '</td><td' + (s.missed ? ' style="color:#c0392b;font-weight:800"' : '') + '>' + s.missed + '</td>' + (K.id === 'vac' ? '<td>' + s.late + '</td>' : '') + '</tr>';
+    }).join('') + '</table></div>' : emptyMsg(r.summary.length ? '找不到符合的人員' : '這段期間沒有排班');
+  }
+  function recFiltered() { var q = recQ(); return st.rec.rows.filter(function (x) { return (!q || x.SignerName.toLowerCase().indexOf(q) >= 0 || x.Name.toLowerCase().indexOf(q) >= 0) && (!st.rs || x.State.indexOf(st.rs) >= 0 || (st.rs === '補打卡' && (x.InMode === '補打卡' || x.OutMode === '補打卡'))); }); }
   function renderRecList() {
+    renderRecSum();
     var l = $('#reclist'); if (!l || !st.rec) return; var rows = recFiltered();
-    l.innerHTML = rows.length ? '<div class="card scroll"><table class="tbl"><tr><th>日期</th><th>時段</th><th>排班</th><th>實際簽到者</th><th>簽到</th>' + (K.needOut ? '<th>簽退</th>' : '') + '<th>狀態</th></tr>' + rows.map(function (x) {
-      return '<tr><td>' + esc(fmtDate(x.Date)) + '</td><td>' + esc(x.Slot) + '</td><td>' + esc(x.Name) + '</td><td>' + esc(x.SignerName) + (x.SubName ? '<div class="meta">代課</div>' : '') + '</td><td>' + esc(hm(x.InAt)) + (x.InMode === '補打卡' ? '<div class="meta">補打卡：' + esc(x.InReason) + '</div>' : '') + (x.Late ? '<div class="meta" style="color:#b9770e">晚到</div>' : '') + '</td>' + (K.needOut ? '<td>' + esc(hm(x.OutAt)) + (x.OutMode === '補打卡' ? '<div class="meta">補簽退：' + esc(x.OutReason) + '</div>' : '') + '</td>' : '') + '<td>' + esc(x.State) + '</td></tr>';
+    l.innerHTML = rows.length ? '<div class="card scroll"><table class="tbl"><tr><th>日期</th><th>時段</th><th>教室</th><th>排班</th><th>實際簽到者</th><th>簽到</th>' + (K.needOut ? '<th>簽退</th>' : '') + '<th>狀態</th></tr>' + rows.map(function (x) {
+      return '<tr><td>' + esc(fmtDate(x.Date)) + '</td><td>' + esc(x.Slot) + '</td><td>' + esc(x.Room) + '</td><td>' + esc(x.Name) + '</td><td>' + esc(x.SignerName) + (x.SubName ? '<div class="meta">代課</div>' : '') + '</td><td>' + esc(hm(x.InAt)) + (x.InMode === '補打卡' ? '<div class="meta">補打卡：' + esc(x.InReason) + '</div>' : '') + (x.Late ? '<div class="meta" style="color:#b9770e">晚到</div>' : '') + '</td>' + (K.needOut ? '<td>' + esc(hm(x.OutAt)) + (x.OutMode === '補打卡' ? '<div class="meta">補簽退：' + esc(x.OutReason) + '</div>' : '') + '</td>' : '') + '<td>' + esc(x.State) + '</td></tr>';
     }).join('') + '</table></div>' : emptyMsg('沒有符合的紀錄');
   }
 
@@ -304,7 +340,7 @@ function make(K) {
     if (/母|媽/.test(s)) return tel ? 'MotherPhone' : 'Mother';
     return '';
   }
-  function cleanCell(v) { v = String(v == null ? '' : v).trim(); return /^(n\/?a|無|沒有|none|[-—－]+)$/i.test(v) ? '' : v; } // 「N/A」之類代表沒有的，當作空白
+  function cleanCell(v) { v = String(v == null ? '' : v).trim(); return /^(n\/?a|無|沒有|none|座號|[-—－]+)$/i.test(v) ? '' : v; } // 「N/A」之類代表沒有的，當作空白
   function prepImport(text) {
     var prev = $('#stuprev'), btn = $('#stuimpbtn'); st.imp = null; btn.disabled = true;
     var rows = A.parseCSV(text || ''); if (rows.length < 2) { prev.textContent = text && text.trim() ? '至少要有欄位名稱和一列資料' : ''; return; }
@@ -327,14 +363,16 @@ function make(K) {
     id: K.id,
     tabs: function (user) {
       var t = [{ id: 'today', label: '✍️ 今日簽到' }, { id: 'sched', label: '📅 排班表' }, { id: 'stu', label: '👨‍🎓 學生連絡資訊' }];
-      if (user.Role <= 1) t = t.concat([{ id: 'shifts', label: '📝 排班管理' }, { id: 'records', label: '📊 簽到紀錄' }, { id: 'stuadmin', label: '🗂 學生名冊' }]);
+      if (user.Role <= 1) t.push({ id: 'shifts', label: '📝 排班管理' });
+      t.push({ id: 'records', label: '📊 簽到紀錄' });
+      if (user.Role <= 1) t.push({ id: 'stuadmin', label: '🗂 學生名冊' });
       return t;
     },
     load: async function (tab) {
       var today = localToday();
       if (!st.month) st.month = monthOf(today); if (!st.am) st.am = monthOf(today);
       if (!st.rf) st.rf = { from: monthRange(monthOf(today)).from, to: today };
-      if (tab === 'today') st.ov = await Q('overview');
+      if (tab === 'today') { st.ov = await Q('overview'); st.myRows = null; await loadMy(); }
       else if (tab === 'sched') await loadSched();
       else if (tab === 'stu') { st.stuErr = ''; try { st.stu = (await Q('students')).students; } catch (e) { st.stu = null; st.stuErr = e.message || '目前無法查看'; } }
       else if (tab === 'shifts') { await Promise.all([loadPeople(), loadAdm()]); }
@@ -348,13 +386,16 @@ function make(K) {
       if (id === 'stuq') { st.stuQ = e.target.value; renderStuList(); }
       else if (id === 'stuaq') { st.stuAdmQ = e.target.value; renderStuAdm(); }
       else if (id === 'stutext') prepImport(e.target.value);
+      else if (id === 'rsearch') { st.rq = e.target.value; renderRecList(); }
     },
     onChange: async function (e) {
       var id = e.target.id;
       if (id === 'schm') { st.month = e.target.value || st.month; await loadSched(); A.renderView(); }
+      else if (id === 'schroom') { st.room = e.target.value; A.renderView(); }
+      else if (id === 'admroom') { st.aroom = e.target.value; A.renderView(); }
+      else if (id === 'myfrom') { if (e.target.value) { st.myFrom = e.target.value; await loadMy(); A.renderView(); } }
       else if (id === 'schmine') { st.onlyMe = e.target.checked; A.renderView(); }
       else if (id === 'admm') { st.am = e.target.value || st.am; await loadAdm(); A.renderView(); }
-      else if (id === 'rfp') { st.rp = e.target.value; renderRecList(); }
       else if (id === 'rfs') { st.rs = e.target.value; renderRecList(); }
       else if (id === 'rff') st.rf.from = e.target.value;
       else if (id === 'rft') st.rf.to = e.target.value;
@@ -374,14 +415,18 @@ function make(K) {
           '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">確定</button></div></form>', { mclose: A.closeModal });
       },
       subCancel: async function (el) { if (!await ask('確定要取消代課嗎？', '取消代課')) return; await C('setSub', { shiftId: el.dataset.id, subUserId: '' }); A.refresh(); },
-      chipAdd: function () {
-        var inp = $('#dpin'), nm = inp.value.trim(); if (!nm) return;
+      chipAdd: function (el) {
+        var g = el.dataset.g === 'a' ? 'a' : 't', inp = $(g === 'a' ? '#dpin2' : '#dpin'), nm = inp.value.trim(); if (!nm) return;
         var hit = (st.people || []).filter(function (p) { return p.Name === nm; });
         if (!hit.length) { toast('找不到「' + nm + '」，請從清單選擇'); return; } if (hit.length > 1) { toast('有 ' + hit.length + ' 位叫「' + nm + '」，請洽管理者確認'); return; }
-        if (!st.chips.some(function (c) { return c.UserID === hit[0].UserID; })) st.chips.push(hit[0]);
-        inp.value = ''; $('#chips').innerHTML = chipsHtml(); inp.focus();
+        if ((hit[0].Class === AIDE) !== (g === 'a')) { toast(g === 'a' ? '「' + nm + '」不是學助，請加在「老師」' : '「' + nm + '」是學助，請加在「學助」'); return; }
+        var L = g === 'a' ? st.achips : st.chips; if (!L.some(function (c) { return c.UserID === hit[0].UserID; })) L.push(hit[0]);
+        inp.value = ''; $(g === 'a' ? '#achips' : '#chips').innerHTML = chipsHtml(g); inp.focus();
       },
-      chipDel: function (el) { st.chips.splice(Number(el.dataset.i), 1); $('#chips').innerHTML = chipsHtml(); },
+      chipDel: function (el) { var g = el.dataset.g === 'a' ? 'a' : 't'; (g === 'a' ? st.achips : st.chips).splice(Number(el.dataset.i), 1); $(g === 'a' ? '#achips' : '#chips').innerHTML = chipsHtml(g); },
+      myPrev: async function () { st.myFrom = addD(myRange().from, -14); await loadMy(); A.renderView(); },
+      myNext: async function () { st.myFrom = addD(myRange().from, 14); await loadMy(); A.renderView(); },
+      myToday: async function () { st.myFrom = ''; await loadMy(); A.renderView(); },
       amPrev: async function () { st.am = shiftMonth(st.am, -1); await loadAdm(); A.renderView(); },
       amNext: async function () { st.am = shiftMonth(st.am, 1); await loadAdm(); A.renderView(); },
       amToday: async function () { st.am = monthOf(localToday()); await loadAdm(); A.renderView(); },
@@ -389,10 +434,10 @@ function make(K) {
       smNext: async function () { st.month = shiftMonth(st.month, 1); await loadSched(); A.renderView(); },
       smToday: async function () { st.month = monthOf(localToday()); await loadSched(); A.renderView(); },
       calDay: function (el) {
-        var d = el.dataset.d, src = el.dataset.src === 'sch' ? st.sch : st.adm, list = ((src && src.rows) || []).filter(function (v) { return v.Date === d; });
-        list = list.slice().sort(function (a, b) { return (isAide(a.UserID) ? 1 : 0) - (isAide(b.UserID) ? 1 : 0); });
+        var d = el.dataset.d, list = (el.dataset.src === 'sch' ? schRows() : admRows()).filter(function (v) { return v.Date === d; });
+        list = list.slice().sort(function (a, b) { return (a.Room || '') < (b.Room || '') ? -1 : (a.Room || '') > (b.Room || '') ? 1 : (isAide(a.UserID) ? 1 : 0) - (isAide(b.UserID) ? 1 : 0); });
         A.openModal('<h3>' + esc(fmtDate(d)) + '</h3>' + list.map(function (v) {
-          return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eee">' + (K.slots.length > 1 ? chip(v.Slot) : '') + '<span class="chip">' + (isAide(v.UserID) ? '學助' : '老師') + '</span><b>' + esc(v.SubName ? v.SubName : v.Name) + '</b>' + (v.SubName ? '<span class="muted">（代 ' + esc(v.Name) + '）</span>' : '') + stateChip(v) + '</div>';
+          return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eee">' + (K.slots.length > 1 ? chip(v.Slot) : '') + (v.Room ? chip('🏫 ' + v.Room) : '') + '<span class="chip">' + (isAide(v.UserID) ? '學助' : '老師') + '</span><b>' + esc(v.SubName ? v.SubName : v.Name) + '</b>' + (v.SubName ? '<span class="muted">（代 ' + esc(v.Name) + '）</span>' : '') + stateChip(v) + '</div>';
         }).join('') + '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="mclose">關閉</button></div>');
       },
       delSel: async function () {
@@ -406,20 +451,31 @@ function make(K) {
       recGo: async function () { await loadRec(); A.renderView(); },
       recXlsx: function () {
         if (!st.rec) return;
-        var head = ['日期', '時段', '排班人員', '代課人員', '實際簽到者', '簽到時間', '簽到方式', '補打卡原因'].concat(K.needOut ? ['簽退時間', '簽退方式', '補簽退原因'] : []).concat(['狀態']);
+        var head = ['日期', '時段', '教室', '排班人員', '代課人員', '實際簽到者', '簽到時間', '簽到方式', '補打卡原因'].concat(K.needOut ? ['簽退時間', '簽退方式', '補簽退原因'] : []).concat(['狀態']);
         var detail = [head].concat(recFiltered().map(function (x) {
-          return [x.Date, x.Slot, x.Name, x.SubName, x.SignerName, x.InAt, x.InMode, x.InReason].concat(K.needOut ? [x.OutAt, x.OutMode, x.OutReason] : []).concat([x.State]);
+          return [x.Date, x.Slot, x.Room, x.Name, x.SubName, x.SignerName, x.InAt, x.InMode, x.InReason].concat(K.needOut ? [x.OutAt, x.OutMode, x.OutReason] : []).concat([x.State]);
         }));
         var sh = ['人員', '應簽到', '已簽到', '補打卡', '未簽到'].concat(K.id === 'vac' ? ['晚到'] : []);
-        var sum = [sh].concat(st.rec.summary.map(function (s) { return [s.Name, s.total, s.signed, s.makeup, s.missed].concat(K.id === 'vac' ? [s.late] : []); }));
+        var sum = [sh].concat(recSummary().map(function (s) { return [s.Name, s.total, s.signed, s.makeup, s.missed].concat(K.id === 'vac' ? [s.late] : []); }));
         downloadXlsx(K.name + '簽到紀錄_' + st.rec.from + '_' + st.rec.to + '.xlsx', [{ name: '明細', rows: detail }, { name: '每人統計', rows: sum }]);
       },
       recCsv: function () {
         if (!st.rec) return;
-        var head = ['日期', '時段', '排班人員', '代課人員', '實際簽到者', '簽到時間', '簽到方式', '補打卡原因'].concat(K.needOut ? ['簽退時間', '簽退方式', '補簽退原因'] : []).concat(['狀態']);
+        var head = ['日期', '時段', '教室', '排班人員', '代課人員', '實際簽到者', '簽到時間', '簽到方式', '補打卡原因'].concat(K.needOut ? ['簽退時間', '簽退方式', '補簽退原因'] : []).concat(['狀態']);
         download(K.name + '簽到紀錄_' + st.rec.from + '_' + st.rec.to + '.csv', [head].concat(recFiltered().map(function (x) {
-          return [x.Date, x.Slot, x.Name, x.SubName, x.SignerName, x.InAt, x.InMode, x.InReason].concat(K.needOut ? [x.OutAt, x.OutMode, x.OutReason] : []).concat([x.State]);
+          return [x.Date, x.Slot, x.Room, x.Name, x.SubName, x.SignerName, x.InAt, x.InMode, x.InReason].concat(K.needOut ? [x.OutAt, x.OutMode, x.OutReason] : []).concat([x.State]);
         })));
+      },
+      payroll: async function () {
+        var f = st.rf, r = await A.api(K.id + '.payroll', { from: f.from, to: f.to }), vac = K.id === 'vac';
+        var sheet = function (L, tot, who) {
+          var rows = [['班級', who].concat(vac ? ['天數'] : []).concat(['時數', '時薪', '小計'])];
+          L.forEach(function (t) { rows.push([t.Room, t.Name].concat(vac ? [t.Days] : []).concat([t.Hours, t.Rate, t.Amount])); });
+          rows.push(['合計', ''].concat(vac ? [tot.Days] : []).concat([tot.Hours, '', tot.Amount])); return rows;
+        };
+        if (!r.teachers.length && !r.aides.length) { toast('這段期間沒有已簽到的班，沒有可計算的薪資'); return; }
+        downloadXlsx(K.name + '計畫薪資_' + r.from + '_' + r.to + '.xlsx', [{ name: '教師薪資', rows: sheet(r.teachers, r.teacherTotal, '教師姓名') }, { name: '學助薪資', rows: sheet(r.aides, r.aideTotal, '學助姓名') }]);
+        toast('已匯出計畫薪資' + (r.pending ? '（另有 ' + r.pending + ' 筆補打卡還沒核可，未計入）' : '') + (!r.rates.teacher && !r.rates.aide ? '；時薪還是 0，請到「系統管理」設定時薪' : ''));
       },
       review: async function (el) { await C('review', { signId: el.dataset.id, decision: el.dataset.d }); await loadRec(); A.renderView(); },
       stuTpl: function () { download('學生名冊範本.csv', [['班級', '學生姓名', '父親姓名', '父親電話', '母親姓名', '母親電話', '其他聯絡方式', '注意事項', '備註'], ['企鵝班', '王小明', '王大明', '0912-345-678', '李美麗', '0933-222-111', '阿嬤 0955-111-222', '花生過敏，不能吃堅果類', '下課由爺爺接'], ['松鼠班', '李小華', '', '', '李美麗', '0933-222-111', '', '', '']]); },
@@ -431,17 +487,18 @@ function make(K) {
       makeupSave: async function (f) { A.closeModal(); await C('sign', { shiftId: f.shiftId.value, kind: f.kind.value, makeup: true, reason: f.reason.value }); A.refresh(); },
       subSave: async function (f) { var d = formData(f); A.closeModal(); await C('setSub', { shiftId: d.shiftId, subUserId: d.subUserId }); A.refresh(); },
       shiftAdd: async function (f) {
-        var d = formData(f); if (!st.chips.length) { toast('請先加入至少一位人員'); return; }
+        var d = formData(f), noAide = !!(f.noAide && f.noAide.checked);
+        if (!d.room) { toast('請選擇教室'); return; } if (!st.chips.length) { toast('請先加入至少一位老師'); return; } if (!st.achips.length && !noAide) { toast('請加入學助；沒有學助請勾選「這間教室沒有學助」'); return; }
         var wd = Array.prototype.map.call(f.querySelectorAll('input[name=wd]:checked'), function (x) { return Number(x.value); });
         if (!wd.length) { toast('請至少勾選一個星期'); return; }
-        await C('shiftAdd', { from: d.from, to: d.to, slot: d.slot, weekdays: wd, userIds: st.chips.map(function (c) { return c.UserID; }), note: d.note });
-        st.chips = []; await loadAdm(); A.renderView();
+        await C('shiftAdd', { from: d.from, to: d.to, slot: d.slot, weekdays: wd, room: d.room, teacherIds: st.chips.map(function (c) { return c.UserID; }), aideIds: st.achips.map(function (c) { return c.UserID; }), noAide: noAide, note: d.note });
+        st.chips = []; st.achips = []; await loadAdm(); A.renderView();
       },
       shiftImport: async function (f) {
         var rows = String(f.paste.value).split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
           var p = l.split(/[\t,，、 　]+/).filter(Boolean);
-          if (K.id === 'asc') return { Date: p[0], Slot: (p[1] || '').toUpperCase(), Name: p.slice(2).join(' ') };
-          return { Date: p[0], Slot: '全日', Name: p.slice(1).join(' ') };
+          if (K.id === 'asc') return { Date: p[0], Slot: (p[1] || '').toUpperCase(), Room: p[2], Name: p.slice(3).join(' ') };
+          return { Date: p[0], Slot: '全日', Room: p[1], Name: p.slice(2).join(' ') };
         });
         if (!rows.length) { toast('請先貼上排班資料'); return; }
         await C('shiftImport', { rows: rows }); f.paste.value = ''; await loadAdm(); A.renderView();
