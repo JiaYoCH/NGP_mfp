@@ -165,7 +165,7 @@ function renderShell() {
     '<nav class="tabs"><div class="wrap">' + nav.map(nb).join('') + '</div></nav>' + sub + '<main><div class="wrap" id="view"></div></main>';
 }
 function viewHome() {
-  var cards = S.modules.filter(function (m) { return MODS[m.id]; });
+  var cards = S.modules.filter(function (m) { return MODS[m.id] && !MODS[m.id].topNav; }); // 已放在最上面選單的功能，不再重複出現在首頁卡片
   return '<div class="hello"><h2>👋 ' + esc(S.user.Name) + '，您好！</h2><div class="muted">請選擇要使用的功能</div></div>' +
     (cards.length ? '<div class="mods">' + cards.map(function (m) {
       return '<button class="modcard" data-mod="' + esc(m.id) + '"><div class="ic">' + esc(m.icon) + '</div><div class="nm">' + esc(m.name) + '</div><div class="ds">' + esc(m.desc) + '</div></button>';
