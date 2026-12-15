@@ -155,7 +155,7 @@ function make(K) {
     l.innerHTML = cls.map(function (c) {
       return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><b style="font-size:17px">' + esc(c) + '</b><span class="muted">　' + by[c].length + ' 位</span><div class="scroll"><table class="tbl stutbl" style="margin-top:8px"><colgroup><col style="width:17%"><col style="width:20%"><col style="width:20%"><col style="width:25%"><col style="width:18%"></colgroup><tr><th>學生</th><th>父親</th><th>母親</th><th>其他聯絡方式</th><th>備註</th></tr>' + by[c].map(function (r) {
         var tel = function (p) { return p ? '<a href="tel:' + esc(p.replace(/[^0-9+]/g, '')) + '">' + esc(p) + '</a>' : ''; };
-        var who = function (n, p) { return n || p ? '<div class="sc-n">' + esc(n) + '</div><div class="sc-p">' + (p ? tel(p) : '<span class="muted">—</span>') + '</div>' : '<span class="muted">—</span>'; };
+        var who = function (n, p) { return p ? tel(p) : '<span class="muted">—</span>'; };
         var alert = r.Alert ? '<div style="margin-top:4px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;padding:4px 8px;font-weight:700">⚠️ ' + esc(r.Alert) + '</div>' : '';
         return '<tr><td><b>' + esc(r.Name) + '</b>' + alert + '</td><td>' + who(r.Father, r.FatherPhone) + '</td><td>' + who(r.Mother, r.MotherPhone) + '</td><td>' + esc(r.Other) + '</td><td>' + esc(r.Note) + '</td></tr>';
       }).join('') + '</table></div></div>';
