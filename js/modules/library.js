@@ -317,18 +317,31 @@ function viewImport() {
   }
   return h;
 }
+var pvCache = {}, pvTok = 0;
+function pvGet(k, y, sq) {
+  var key = k + '|' + y;
+  if (!sq && pvCache[key]) return Promise.resolve(pvCache[key]);
+  return Q('stockPreview', { kind: k, year: y, seq: sq }).then(function (r) { if (!sq) pvCache[key] = r; return r; });
+}
+function pvPrefetch(y, except) {
+  (st.sd && st.sd.kinds || []).forEach(function (k) { if (k !== except && !pvCache[k + '|' + y]) pvGet(k, y, '').catch(function () {}); });
+}
 async function previewIn(useSeq) {
   var box = $('#idPrev'); if (!box || !$('#kindIn')) return;
   var y = $('#yearIn').value.trim(), k = $('#kindIn').value, sq = useSeq ? $('#seqIn').value.trim() : '';
   st.inYear = y; st.inKind = k;
+  var tok = ++pvTok;
+  if (!(!sq && pvCache[k + '|' + y])) { box.className = 'note'; box.textContent = '計算編號中…'; }
   try {
-    var r = await Q('stockPreview', { kind: k, year: y, seq: sq });
+    var r = await pvGet(k, y, sq);
+    if (tok !== pvTok) return;
     if (!useSeq || !sq) $('#seqIn').value = r.suggestSeq || '';
-    if (!r.suggestSeq && !sq) { box.className = 'note'; box.textContent = '館內舊書使用舊編號格式，這本書的編號會在儲存後自動產生。'; var b0 = $('#inBtn'); if (b0) b0.disabled = false; return; }
+    if (!r.suggestSeq && !sq) { box.className = 'note'; box.textContent = '館內舊書使用舊編號格式，這本書的編號會在儲存後自動產生。'; var b0 = $('#inBtn'); if (b0) b0.disabled = false; pvPrefetch(y, k); return; }
     var msg = { fill: '（補在前面的空號）', 'new': '（新編號）', taken: '（這個順序今年已被使用' + (r.by ? '：' + r.by : '') + '，請換一個）' }[r.mode];
     box.className = 'note' + (r.mode === 'taken' ? ' warn' : ''); box.innerHTML = '這本書的圖書編號會是 <b style="font-size:1.2em">' + esc(r.id) + '</b> ' + esc(msg);
     var b = $('#inBtn'); if (b) b.disabled = r.mode === 'taken';
-  } catch (e) { box.textContent = ''; }
+    pvPrefetch(y, k);
+  } catch (e) { if (tok === pvTok) box.textContent = ''; }
 }
 var HMAP = { '圖書編號': 'BookID', '書號': 'BookID', '書籍編號': 'BookID', 'bookid': 'BookID', '入庫日期': 'StockDate', '入庫時間': 'StockDate', '書名': 'Title', '書籍名稱': 'Title', 'title': 'Title', '作者': 'Author', 'author': 'Author', '出版社': 'Publisher', 'publisher': 'Publisher', 'isbn': 'ISBN', '分類': 'Category', '類別': 'Category', 'category': 'Category', '位置': 'Location', '存放位置': 'Location', 'location': 'Location', '備註': 'Note', 'note': 'Note' };
 var impRows = [];
@@ -361,7 +374,7 @@ A.registerModule({
   },
   load: async function (tab) { // 需要的資料同時向後台要，不要一個等一個（每次請求都要等後台啟動，排隊會變很慢）
     var jobs = [], r = {};
-    if (A.isStaff() && (STAFF_TABS.indexOf(tab) >= 0 || !st.sd)) jobs.push(Q('staffData').then(function (d) { r.sd = d; }));
+    if (A.isStaff() && (STAFF_TABS.indexOf(tab) >= 0 || !st.sd)) { pvCache = {}; jobs.push(Q('staffData').then(function (d) { r.sd = d; })); }
     if (tab === 'books') jobs.push(Q('books').then(function (d) { r.books = d.books; }));
     else if (tab === 'mine') { jobs.push(Q('mine').then(function (d) { r.mine = d; })); jobs.push(Q('events').then(function (d) { r.ev = d.events; })); }
     else if (tab === 'hist') jobs.push(Q('history').then(function (d) { r.hist = d.rows; }));
@@ -413,6 +426,7 @@ A.registerModule({
     newBook: function () { st.inMode = 'single'; A.go('mod:library', 'import'); },
     editBook: function (el) { bookForm(st.sd.books.filter(function (b) { return b.BookID === el.dataset.id; })[0]); },
     doImport: async function () {
+      pvCache = {};
       var btn = $('#impbtn'); btn.disabled = true; var added = 0, skipped = 0, reserved = 0;
       try {
         for (var i = 0; i < impRows.length; i += 400) { var r = await L('importBooks', { kind: $('#impKind').value, year: $('#impYear').value.trim(), stockDate: $('#impDate').value, rows: impRows.slice(i, i + 400) }); added += r.added; reserved += (r.reserved || 0); skipped += r.skipped; }
@@ -422,7 +436,7 @@ A.registerModule({
   },
   submits: {
     stockIn: async function (f) {
-      var r = await L('saveBook', formData(f)); st.inYear = f.querySelector('[name=Year]').value; st.inKind = f.querySelector('[name=Kind]').value; st.sd = await Q('staffData');
+      pvCache = {}; var r = await L('saveBook', formData(f)); st.inYear = f.querySelector('[name=Year]').value; st.inKind = f.querySelector('[name=Kind]').value; st.sd = await Q('staffData');
       toast('已入庫：' + r.BookID + (r.filled ? '（補空號）' : '')); A.renderView();
     },
     saveBook: async function (f) { await L('saveBook', formData(f)); A.closeModal(); A.refresh(); }
