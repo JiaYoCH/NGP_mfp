@@ -18,7 +18,7 @@ var isStaff = function () { return S.user && S.user.Role <= 1; }, isAdmin = func
 
 // ───────── 與後端溝通 ─────────
 // ───────── 讀取快取：看過的畫面再回去時先秒開舊資料，同時在背景向後台要最新的，有變動才更新畫面 ─────────
-var READ_RE = /^(library\.(books|mine|events|staffData|history|stockLog)|(asc|vac)\.(overview|schedule|people|students|records)|notice\.list|circ\.(list|units)|backup\.status|users|getSettings)$/;
+var READ_RE = /^(library\.(books|mine|events|staffData|history|stockLog)|(asc|vac)\.(overview|schedule|people|students|records)|notice\.list|circ\.(list|units)|backup\.status|dir\.list|users|getSettings)$/;
 var RCACHE = {}, RCACHE_MAX_AGE = 600000, RCACHE_FRESH = 300;
 function cacheClear() { RCACHE = {}; }
 function api(action, params) {
@@ -148,11 +148,12 @@ function renderActivate2(info, code) {
 function renderShell() {
   document.title = S.settings.SchoolName;
   var nav = [['home', '🏠 首頁'], ['profile', '🙂 個人資料']];
+  (S.modules || []).forEach(function (info) { var m = MODS[info.id]; if (m && m.topNav) m.topNav.forEach(function (t) { nav.push(['mod:' + m.id, t.label, t.tab]); }); }); // 模組可以把分頁直接放在最上面的選單
   if (isStaff()) nav.push(['people', '👥 人員']);
   if (isAdmin()) nav.push(['admin', '⚙️ 系統管理']);
-  function nb(x) { var on = S.view === x[0]; return '<button class="tab' + (on ? ' on' : '') + '" data-nav="' + x[0] + '">' + esc(x[1]) + '</button>'; }
+  function nb(x) { var on = S.view === x[0] && (!x[2] || S.tab === x[2]); return '<button class="tab' + (on ? ' on' : '') + '" data-nav="' + x[0] + '"' + (x[2] ? ' data-ntab="' + x[2] + '"' : '') + '>' + esc(x[1]) + '</button>'; }
   var sub = '';
-  if (S.mod) {
+  if (S.mod && !S.mod.topNav) {
     var m = S.mod, info = S.modules.filter(function (x) { return x.id === m.id; })[0] || {};
     sub = '<nav class="tabs sub"><div class="wrap"><span class="modname">' + esc((info.icon || '') + ' ' + (info.name || m.id)) + '</span>' + m.tabs(S.user).map(function (t) {
       var b = m.badge ? m.badge(t.id) : 0;
@@ -352,7 +353,7 @@ var submits = {
 document.addEventListener('click', function (e) {
   var bg = e.target.closest('[data-bg]'); if (bg && e.target === bg && !modalActs.mok) { closeModal(); return; }
   var mo = e.target.closest('[data-mod]'); if (mo) { go('mod:' + mo.dataset.mod); return; }
-  var nv = e.target.closest('[data-nav]'); if (nv) { go(nv.dataset.nav); return; }
+  var nv = e.target.closest('[data-nav]'); if (nv) { go(nv.dataset.nav, nv.dataset.ntab); return; }
   var tb = e.target.closest('[data-tab]'); if (tb) { go('mod:' + S.mod.id, tb.dataset.tab); return; }
   var a = e.target.closest('[data-act]'); if (!a) return;
   var name = a.dataset.act, fn = modalActs[name] || (S.mod && S.mod.actions && S.mod.actions[name]) || actions[name];
