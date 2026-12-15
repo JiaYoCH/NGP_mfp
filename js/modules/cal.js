@@ -92,7 +92,6 @@ function form(e, ds) {
 function findEv(id) { return st.d.events.filter(function (e) { return e.EventID === id; })[0]; }
 A.registerModule({
   id: 'cal',
-  topNav: [{ tab: 'main', label: '📅 行事曆' }],
   tabs: function () { return [{ id: 'main', label: '📅 行事曆' }]; },
   load: async function () { await reload(); },
   render: function () { return view(); },
