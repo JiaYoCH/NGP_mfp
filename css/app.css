@@ -154,3 +154,11 @@ details.card>summary::-webkit-details-marker{display:none}
 .spin{width:22px;height:22px;flex:none;border-radius:50%;border:3px solid #cfe6e3;border-top-color:var(--brand,#1f8f86);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+
+.wl{text-align:center}.wl-hi{font-size:20px;font-weight:800;color:var(--brand,#1f8f86)}
+.wl-quote{margin:12px 0 6px;padding:16px 14px;border-radius:14px;background:linear-gradient(135deg,#fff7e0,#e8f6f3);font-size:19px;line-height:1.6;font-weight:700;color:#37474f}
+.wl-todo{text-align:left;margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}.wl-t{font-weight:800;margin-bottom:6px}
+.wl-sec{margin:8px 0}.wl-h{font-weight:700;font-size:15px;margin-bottom:4px}
+.wl-it{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 12px;margin:5px 0;font-size:15px;line-height:1.45;cursor:pointer;color:inherit}
+.wl-it:hover{background:#f3fbfa}.wl-more{font-size:13px;color:var(--muted);padding:0 4px}.wl-red{color:#c0392b}
+.nnew{font-size:12px}

@@ -174,9 +174,37 @@ function renderView() {
   v.innerHTML = m[S.view]();
 }
 async function refresh() { try { await loadCurrent(); } catch (e) { return; } renderShell(); renderView(); }
+// ───────── 登入／開啟頁面時的歡迎視窗：上面是一句精神小語，下面是需要注意的提醒 ─────────
+var QUOTES = ['今天也辛苦了，您是孩子心中的大英雄 🦸', '慢慢來，比較快 🐢', '一個微笑，就能照亮一整個教室 😊', '您給的每一份溫柔，孩子都記得 💛', '深呼吸，一切都會順利的 🌿', '小小的陪伴，是孩子最大的安全感 🤗', '您不是一個人，我們一起加油 💪', '孩子的笑聲，是最棒的下班禮物 🎁', '耐心是最美的魔法 ✨', '今天的您，已經做得很棒了 👍', '播下一顆愛的種子，明天就會開花 🌱', '再忙，也別忘了喝口水 💧', '您的用心，孩子都看在眼裡 👀', '每個孩子都是獨一無二的小星星，因為有您而閃亮 ⭐', '把今天的煩惱放下，明天又是新的一天 🌈', '辛苦了！記得好好照顧自己 ☕', '有您在，這裡就是最溫暖的地方 🏡', '一點一滴的付出，都會長成美好的回憶 📖', '笑一笑，今天也要元氣滿滿 🌞', '謝謝您，用愛陪孩子長大 💖'];
+var WELCOMED = false, WELCOME_SEQ = 0;
+function greet() { var h = new Date().getHours(); return h < 5 ? '夜深了' : h < 12 ? '早安' : h < 18 ? '午安' : '晚安'; }
+function digestHtml(d) {
+  var rows = [], more = function (t, n) { return t > n ? '<div class="wl-more">還有 ' + (t - n) + ' 項…</div>' : ''; };
+  var sect = function (icon, title, items, total, mod, tab) {
+    if (!total) return '';
+    return '<div class="wl-sec"><div class="wl-h">' + icon + ' ' + esc(title) + '（' + total + '）</div>' + items.map(function (t) { return '<button type="button" class="wl-it" data-act="wgo" data-mod="' + mod + '" data-tab="' + tab + '">' + t + '</button>'; }).join('') + more(total, items.length) + '</div>';
+  };
+  var h = '';
+  h += sect('📕', '逾期還沒還的書', d.overdue.items.map(function (b) { return '《' + esc(b.Title) + '》已逾期 ' + b.Days + ' 天'; }), d.overdue.total, 'library', 'mine');
+  var byMod = { asc: [], vac: [] }; d.duty.items.forEach(function (x) { (byMod[x.mod] = byMod[x.mod] || []).push(x); });
+  ['asc', 'vac'].forEach(function (m) { var L = byMod[m]; if (L && L.length) h += sect(m === 'asc' ? '🎒' : '☀️', '今天的班還沒簽到', L.map(function (x) { return esc(x.Name + (x.Slot ? ' ' + x.Slot : '')) + '　' + (x.canIn ? '現在可以簽到了' : x.late ? '已超過時間，請「補打卡」' : esc(x.Open) + ' 起可簽到'); }), L.length, m, 'today'); });
+  h += sect('📨', '還沒看的傳閱', d.circ.items.map(function (c) { return '「' + esc(c.Title) + '」' + (c.Initiator ? '　' + esc(c.Initiator) + ' 發起' : '') + (c.Deadline ? '　' + (c.Overdue ? '<b class="wl-red">已過期限 ' : '期限 ') + esc(c.Deadline) + (c.Overdue ? '</b>' : '') : ''); }), d.circ.total, 'circ', 'todo');
+  h += sect('📣', '還沒看的公告', d.notice.items.map(function (n) { return '「' + esc(n.Title) + '」' + (n.Author ? '　' + esc(n.Author) + ' 發布' : ''); }), d.notice.total, 'notice', 'list');
+  return h;
+}
+function showWelcome() {
+  if (WELCOMED || !S.user || window.__NO_WELCOME__) return; WELCOMED = true; var seq = ++WELCOME_SEQ;
+  var q = QUOTES[Math.floor(Math.random() * QUOTES.length)], mark = '<div id="wlbox"></div>';
+  openModal('<div class="wl"><div class="wl-hi">' + esc(S.user.Name) + '，' + greet() + '！</div><div class="wl-quote">' + esc(q) + '</div>' + mark +
+    '<div class="row" style="justify-content:center;margin-top:16px"><button type="button" class="btn" data-act="mclose">好的，開始今天的工作 ✨</button></div></div>', { mclose: closeModal, wgo: function (el) { go('mod:' + el.dataset.mod, el.dataset.tab); } });
+  api('digest').then(function (d) {
+    var box = $('#wlbox'); if (seq !== WELCOME_SEQ || !box) return;
+    var h = digestHtml(d); box.innerHTML = h ? '<div class="wl-todo"><div class="wl-t">📌 提醒您一下</div>' + h + '</div>' : '';
+  }).catch(function () {});
+}
 async function enter(data) {
   S.token = data.token || S.token; S.user = data.user; S.settings = data.settings; S.modules = data.modules || []; store('tok', S.token); saveSnap();
-  await go('home');
+  await go('home'); showWelcome();
 }
 
 // ───────── 個人資料 ─────────
@@ -259,7 +287,7 @@ function showCodes(created, skipped) {
 // ───────── 事件 ─────────
 var actions = {
   toActivate: renderActivate1, toLogin: function () { renderLogin(); },
-  logout: async function () { try { await api('logout'); } catch (e) {} S.token = null; S.user = null; store('tok', null); store('meSnap', null); renderLogin(); },
+  logout: async function () { try { await api('logout'); } catch (e) {} WELCOMED = false; S.token = null; S.user = null; store('tok', null); store('meSnap', null); renderLogin(); },
   newUser: function () { userForm(); },
   editUser: function (el) { userForm(S.users.filter(function (u) { return u.UserID === el.dataset.id; })[0]); },
   resetCode: async function (el) {
@@ -330,7 +358,7 @@ window.addEventListener('load', async function () {
   if (tok) { try { snap = JSON.parse(store('meSnap') || 'null'); } catch (e) { snap = null; } }
   if (tok && snap && snap.user && snap.settings) {
     S.token = tok; S.user = snap.user; S.settings = snap.settings; S.modules = snap.modules || [];
-    go('home'); // 先顯示
+    go('home'); showWelcome(); // 先顯示
     try {
       var d0 = await api('me'); S.user = d0.user; S.settings = d0.settings; S.modules = d0.modules || []; saveSnap();
       if (S.view === 'home') { renderShell(); renderView(); }
@@ -341,7 +369,7 @@ window.addEventListener('load', async function () {
   }
   if (tok) {
     S.token = tok;
-    try { var d = await api('me'); S.user = d.user; S.settings = d.settings; S.modules = d.modules || []; saveSnap(); await go('home'); return; }
+    try { var d = await api('me'); S.user = d.user; S.settings = d.settings; S.modules = d.modules || []; saveSnap(); await go('home'); showWelcome(); return; }
     catch (e) { S.token = null; store('tok', null); }
   }
   renderLogin();

@@ -13,7 +13,7 @@ function fmt(s) { return s ? String(s).slice(0, 16).replace(/-/g, '/') : ''; }
 function chip(t, c) { return '<span class="chip ' + (c || '') + '">' + esc(t) + '</span>'; }
 function card(n) {
   var staff = A.isStaff(), pinned = n.PinState === '已置頂', req = n.PinState === '申請置頂中';
-  var h = '<div class="card' + (pinned ? '" style="border-color:#f0c36d;background:#fffaf0' : '') + '"><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><div style="font-weight:800;font-size:18px;flex:1;min-width:200px">' + (pinned ? '📌 ' : '') + esc(n.Title) + '</div>' +
+  var h = '<div class="card' + (pinned ? '" style="border-color:#f0c36d;background:#fffaf0' : '') + '"' + (n.unread ? ' data-unread="1" data-nid="' + esc(n.NoticeID) + '"' : '') + '><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><div style="font-weight:800;font-size:18px;flex:1;min-width:200px">' + (pinned ? '📌 ' : '') + esc(n.Title) + '</div>' + (n.unread ? '<span class="chip st-預約中 nnew">🆕 未讀</span>' : '') +
     (req && (n.mine || staff) ? chip('🕓 申請置頂中', 'st-預約') : '') + (n.PinState === '置頂被駁回' && n.mine ? chip('置頂被駁回', 'st-逾期') : '') + '</div>' +
     '<div class="meta">公告人：<b>' + esc(n.Author) + '</b> · ' + esc(fmt(n.CreatedAt)) + (n.EditedAt ? ' · 已修改 ' + esc(fmt(n.EditedAt)) : '') + '</div>' +
     '<p style="white-space:pre-wrap;margin:10px 0 0;line-height:1.6">' + esc(n.Body) + '</p>' +
@@ -27,6 +27,28 @@ function card(n) {
   if (req && n.PinNote && (staff || n.mine)) h += '<div class="meta" style="margin-top:6px">申請理由：' + esc(n.PinNote) + '</div>';
   return h + (b ? '<div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">' + b + '</div>' : '') + '</div>';
 }
+// 已讀判斷：某則公告的卡片在畫面上（至少露出一半）連續超過 5 秒，且這個頁面是開著給人看的，才算「讀過」，並通知後台記錄
+var WATCH = { io: null, timers: {}, pending: [], flush: 0 }, READ_MS = 5000;
+function stopWatch() { if (WATCH.io) { WATCH.io.disconnect(); WATCH.io = null; } Object.keys(WATCH.timers).forEach(function (k) { clearTimeout(WATCH.timers[k]); }); WATCH.timers = {}; }
+function markDone(id) {
+  var n = find(id); if (n) n.unread = false;
+  var el = document.querySelector('.card[data-nid="' + id + '"]'); if (el) { el.removeAttribute('data-unread'); var c = el.querySelector('.nnew'); if (c) c.remove(); }
+  WATCH.pending.push(id); clearTimeout(WATCH.flush);
+  WATCH.flush = setTimeout(function () { var ids = WATCH.pending.splice(0); if (ids.length) A.api('notice.markRead', { ids: ids }).catch(function () { ids.forEach(function (x) { var m = find(x); if (m) m.unread = true; }); }); }, 800);
+}
+function watchUnread() {
+  stopWatch(); var cards = document.querySelectorAll('.card[data-unread="1"]'); if (!cards.length) return;
+  if (!window.IntersectionObserver) { cards.forEach(function (c) { var id = c.dataset.nid; WATCH.timers[id] = setTimeout(function () { if (!document.hidden) markDone(id); }, READ_MS); }); return; }
+  WATCH.io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      var id = e.target.dataset.nid; if (!id) return;
+      if (e.isIntersecting) { if (!WATCH.timers[id]) WATCH.timers[id] = setTimeout(function () { delete WATCH.timers[id]; if (document.hidden) return; markDone(id); if (WATCH.io) WATCH.io.unobserve(e.target); }, READ_MS); }
+      else if (WATCH.timers[id]) { clearTimeout(WATCH.timers[id]); delete WATCH.timers[id]; }
+    });
+  }, { threshold: 0.5 });
+  cards.forEach(function (c) { WATCH.io.observe(c); });
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden && document.querySelector('.card[data-unread="1"]')) watchUnread(); });
 function find(id) { var d = st.d || {}; return [].concat(d.pinned || [], d.items || [], d.requests || []).filter(function (n) { return n.NoticeID === id; })[0]; }
 function reload() { return A.api('notice.list', { limit: st.limit }).then(function (d) { st.d = d; }); }
 
@@ -58,7 +80,8 @@ A.registerModule({
     if (d.hasMore) out += '<div style="text-align:center;margin:12px 0"><button class="btn ghost" data-act="more">顯示更多（還有 ' + (d.total - d.items.length) + ' 則）</button></div>';
     return out;
   },
-  mount: function () {
+  mount: function (tab) {
+    if (tab === 'list') watchUnread(); else stopWatch();
     var chk = document.getElementById('pinchk'), box = document.getElementById('pinnote');
     if (chk && box) chk.addEventListener('change', function () { box.style.display = chk.checked ? '' : 'none'; });
   },
