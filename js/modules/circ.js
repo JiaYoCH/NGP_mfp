@@ -6,6 +6,7 @@
 'use strict';
 var A = window.App, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formData = A.formData, ask = A.ask, toast = A.toast;
 var st = { d: null, units: null, open: {} };
+var AT = A.attach;
 function C(a, p) { return A.call('circ.' + a, p || {}); }
 function fmt(s) { return s ? String(s).slice(0, 16).replace(/-/g, '/') : ''; }
 function chip(t, c) { return '<span class="chip ' + (c || '') + '">' + esc(t) + '</span>'; }
@@ -21,6 +22,7 @@ function card(it, open) {
   var h = '<details class="card" data-cid="' + esc(it.CircID) + '"' + (open ? ' open' : '') + ' style="padding:0"><summary style="cursor:pointer;padding:14px 16px;list-style:none"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-weight:800;font-size:17px;flex:1;min-width:180px">' + (pending ? '🔔 ' : '') + esc(it.Title) + '</span>' + stChip(it) + '</div>' +
     '<div class="meta">發起人：<b>' + esc(it.Initiator) + '</b> · ' + esc(fmt(it.CreatedAt)) + (it.Deadline ? ' · 截止 ' + esc(it.Deadline.replace(/-/g, '/')) : '') + ' · 已閱 ' + it.readCount + ' / ' + it.total + '</div></summary><div style="padding:0 16px 16px">';
   if (it.Body) h += '<p style="white-space:pre-wrap;margin:0 0 12px;line-height:1.6">' + esc(it.Body) + '</p>';
+  if ((it.Files || []).length) h += '<div class="row" style="margin:0 0 12px;gap:8px;flex-wrap:wrap"><div class="meta" style="width:100%">附件由 ' + esc(it.Initiator) + ' 上傳，請確認是可信任的來源再開啟。</div>' + it.Files.map(function (x) { return '<button type="button" class="btn ghost sm" data-act="dl" data-id="' + esc(it.CircID) + '" data-fid="' + esc(x.id) + '">📎 ' + esc(x.name) + '（' + AT.size(x.size) + '）</button>'; }).join('') + '</div>';
   h += '<div class="meta" style="margin-bottom:8px">傳閱單位：' + it.unitStats.map(function (u) { return esc(u.Name) + '（' + u.read + '/' + u.total + '）'; }).join('、') + '</div>';
   if (it.unread.length && (it.isInitiator || it.canManage)) h += '<div class="meta" style="margin-bottom:8px">⏳ 還沒閱畢：' + esc(it.unread.join('、')) + '</div>';
   if (it.reads.length) h += '<div style="border-top:1px solid #eee;margin-top:6px">' + it.reads.map(function (r) {
@@ -66,7 +68,7 @@ A.registerModule({
   render: function (tab) {
     if (tab === 'new') {
       if (!st.units) return emptyMsg('載入中…');
-      return '<form class="card" data-submit="create"><h3 style="margin-top:0">發起傳閱</h3>' + field('主旨', 'Title', '', { req: true, max: 100 }) + field('內容（選填）', 'Body', '', { type: 'textarea' }) + field('截止日（選填）', 'Deadline', '', { type: 'date' }) +
+      return '<form class="card" data-submit="create"><h3 style="margin-top:0">發起傳閱</h3>' + field('主旨', 'Title', '', { req: true, max: 100 }) + field('內容（選填）', 'Body', '', { type: 'textarea' }) + AT.box(0) + field('截止日（選填）', 'Deadline', '', { type: 'date' }) +
         '<div class="f"><span>傳閱給哪些單位 <em>*</em></span>' + st.units.units.map(function (u) {
           return '<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" name="unit" value="' + esc(u.Name) + '"><span><b>' + esc(u.Name) + '</b> <span class="meta">' + u.members.length + ' 人' + (u.members.length ? '：' + esc(u.members.map(function (m) { return m.Name; }).join('、')) : '') + '</span></span></label>';
         }).join('') + '<div class="muted" style="margin-top:3px">同一位老師在多個單位，只需要閱畢一次；您自己不算收件人。</div></div><button class="btn">發起傳閱</button></form>';
@@ -82,6 +84,7 @@ A.registerModule({
     return '<div class="sectitle">待我閱讀（' + todo.length + '）</div>' + list(todo, '沒有等您閱讀的傳閱 🎉', true) + (done.length ? '<div class="sectitle">我已閱畢／已結束</div>' + list(done, '', false) : '');
   },
   actions: {
+    dl: async function (el) { var r = await C('file', { id: el.dataset.id, fileId: el.dataset.fid }); AT.save(r.name, r.mime, r.data); },
     remind: async function (el) { await C('remind', { id: el.dataset.id }); A.refresh(); },
     close: async function (el) { if (!await ask('結案後，收件人就不能再閱畢或修改意見了。確定結案嗎？', '結案')) return; await C('close', { id: el.dataset.id }); A.refresh(); },
     remove: async function (el) { if (!await ask('確定要刪除這份傳閱嗎？所有閱畢紀錄和意見都會一起刪除，無法復原。', '刪除')) return; await C('remove', { id: el.dataset.id }); A.refresh(); },
@@ -97,7 +100,12 @@ A.registerModule({
     unitDel: async function (el) { if (!await ask('確定刪除單位「' + el.dataset.n + '」嗎？已發出的傳閱不受影響。', '刪除')) return; await C('unitDelete', { Name: el.dataset.n }); st.units = await A.api('circ.units'); A.renderView(); }
   },
   submits: {
-    create: async function (f) { var d = formData(f); d.Units = checked(f, 'unit'); if (!d.Units.length) { toast('請至少選一個傳閱單位'); return; } await C('create', d); A.go('mod:circ', 'mine'); },
+    create: async function (f) {
+      var d = formData(f); delete d.files; d.Units = checked(f, 'unit'); if (!d.Units.length) { toast('請至少選一個傳閱單位'); return; }
+      try { d.NewFiles = await AT.read(f); } catch (e) { return toast(e.message, 'err'); }
+      AT.busy(f, true); try { await C('create', d); } catch (e) { AT.busy(f, false); return; }
+      A.go('mod:circ', 'mine');
+    },
     readSave: async function (f) { var d = formData(f); await C('read', { id: d.id, opinion: d.opinion }); A.refresh(); },
     unitSave: async function (f) { var d = formData(f); A.closeModal(); await C('unitSave', { Name: d.Name, create: !!d.create, MemberIDs: checked(f, 'mem') }); st.units = await A.api('circ.units'); A.renderView(); }
   }

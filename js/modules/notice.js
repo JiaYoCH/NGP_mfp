@@ -6,31 +6,7 @@
 'use strict';
 var A = window.App, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formData = A.formData, ask = A.ask;
 var st = { d: null, limit: 100 };
-var MAX_FILES = 3, MAX_BYTES = 5 * 1024 * 1024, OK_EXT = /\.(pdf|jpe?g|png|gif|docx|xlsx|pptx|txt|csv)$/i;
-function sizeTxt(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
-function fileBox(kept) { // kept = 修改時目前保留的附件數
-  return '<label class="f"><span>附件（選填：最多 ' + MAX_FILES + ' 個，每個 5 MB 以內）</span><input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.docx,.xlsx,.pptx,.txt,.csv" data-kept="' + (kept || 0) + '">' +
-    '<div class="muted" style="font-size:13px;margin-top:4px;font-weight:400">可上傳：PDF、圖片（jpg、png、gif）、Word（.docx）、Excel（.xlsx）、PowerPoint（.pptx）、txt、csv。檔案存在學校的雲端硬碟，只有登入的老師能下載。</div>' +
-    '<details style="margin-top:6px;font-weight:400;font-size:14px;color:var(--text,#333)"><summary style="cursor:pointer;color:var(--brand,#238b82);font-weight:600">檔案打不開或選不到？教你存成可上傳的格式</summary>' +
-    '<div style="margin-top:6px;line-height:1.7">' +
-    '<b>舊版檔案（.doc、.xls、.ppt）</b>：因為可能夾帶巨集，系統不收，請用原本的軟體開啟後，「檔案 → 另存新檔」，把「存檔類型」改成：<br>' +
-    '・Word：選「Word 文件 (*.docx)」<br>・Excel：選「Excel 活頁簿 (*.xlsx)」<br>・PowerPoint：選「PowerPoint 簡報 (*.pptx)」<br>' +
-    '<b>想確保格式不跑掉</b>：在 Word、Excel、PowerPoint 選「檔案 → 匯出（或另存新檔）→ PDF」，上傳 PDF 最保險，大家用手機也打得開。<br>' +
-    '<b>其他格式（例如 .odt、.zip、.html）</b>：請先轉成 PDF 再上傳；有多個檔案請分開上傳，一則公告最多 3 個。<br>' +
-    '<b>檔案太大（超過 5 MB）</b>：圖片可先縮小，或把 PDF 用「另存新檔」重新匯出，通常會變小；還是太大就分成幾個檔案。' +
-    '</div></details></label>';
-}
-function readFiles(f) { // 讀取表單裡選的檔案 → [{name, data(base64)}]，不合規定就丟出錯誤訊息
-  var inp = f.querySelector('input[type=file]'), list = inp ? Array.prototype.slice.call(inp.files) : [], kept = inp ? Number(inp.dataset.kept || 0) : 0;
-  if (kept + list.length > MAX_FILES) throw new Error('附件最多 ' + MAX_FILES + ' 個' + (kept ? '（原本已有 ' + kept + ' 個）' : ''));
-  list.forEach(function (x) { if (!OK_EXT.test(x.name)) throw new Error('「' + x.name + '」的格式不支援'); if (x.size > MAX_BYTES) throw new Error('「' + x.name + '」太大了（每個檔案最多 5 MB）'); if (!x.size) throw new Error('「' + x.name + '」是空檔案'); });
-  return Promise.all(list.map(function (x) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { var s = String(r.result), i = s.indexOf(','); ok({ name: x.name, data: s.slice(i + 1) }); }; r.onerror = function () { no(new Error('「' + x.name + '」讀取失敗')); }; r.readAsDataURL(x); }); }));
-}
-function busy(f, on) { var b = f.querySelector('button.btn:not(.ghost)'); if (b) { b.disabled = !!on; if (on) { b.dataset.t = b.textContent; b.textContent = '處理中…'; } else if (b.dataset.t) b.textContent = b.dataset.t; } }
-function saveBlob(name, mime, b64) {
-  var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u], { type: mime || 'application/octet-stream' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
-}
+var AT = A.attach, fileBox = AT.box, readFiles = AT.read, busy = AT.busy, saveBlob = AT.save, sizeTxt = AT.size;
 function C(a, p) { return A.call('notice.' + a, p || {}); }
 function fmt(s) { return s ? String(s).slice(0, 16).replace(/-/g, '/') : ''; }
 function chip(t, c) { return '<span class="chip ' + (c || '') + '">' + esc(t) + '</span>'; }
