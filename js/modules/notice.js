@@ -5,17 +5,24 @@
 (function () {
 'use strict';
 var A = window.App, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formData = A.formData, ask = A.ask;
-var st = { d: null, limit: 10 };
+var st = { d: null, limit: 100 };
 var AT = A.attach, fileBox = AT.box, readFiles = AT.read, busy = AT.busy, saveBlob = AT.save, sizeTxt = AT.size;
 function C(a, p) { return A.call('notice.' + a, p || {}); }
 A.attach.loader('notice', function (id, fid) { return A.api('notice.file', { id: id, fileId: fid }); });
 function fmt(s) { return s ? String(s).slice(0, 16).replace(/-/g, '/') : ''; }
+function z2(n) { return (n < 10 ? '0' : '') + n; }
+function nowInput() { var d = new Date(); return d.getFullYear() + '-' + z2(d.getMonth() + 1) + '-' + z2(d.getDate()) + 'T' + z2(d.getHours()) + ':' + z2(d.getMinutes()); }
+function toInput(s) { return s ? String(s).slice(0, 16).replace(' ', 'T') : ''; }
+function timeFields(start, end) {
+  return '<div class="row" style="gap:8px"><div style="flex:1">' + field('上架時間（預設為現在，可改成之後）', 'StartAt', start, { type: 'datetime-local', req: true }) + '</div><div style="flex:1">' + field('下架時間', 'EndAt', end, { type: 'datetime-local', req: true, hint: '到了下架時間，公告就不再顯示給大家（只有公告人與後台管理員看得到）' }) + '</div></div>';
+}
 function chip(t, c) { return '<span class="chip ' + (c || '') + '">' + esc(t) + '</span>'; }
 function card(n) {
   var staff = A.isStaff(), pinned = n.PinState === '已置頂', req = n.PinState === '申請置頂中';
-  var h = '<div class="card' + (pinned ? '" style="border-color:#f0c36d;background:#fffaf0' : '') + '"' + (n.unread ? ' data-unread="1" data-nid="' + esc(n.NoticeID) + '"' : '') + '><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><div style="font-weight:800;font-size:18px;flex:1;min-width:200px">' + (pinned ? '📌 ' : '') + esc(n.Title) + '</div>' + (n.unread ? '<span class="chip st-預約中 nnew">🆕 未讀</span>' : '') +
+  var h = '<div class="card' + (pinned ? '" style="border-color:#f0c36d;background:#fffaf0' : '') + '"' + (n.unread ? ' data-unread="1" data-nid="' + esc(n.NoticeID) + '"' : '') + '><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><div style="font-weight:800;font-size:18px;flex:1;min-width:200px">' + (pinned ? '📌 ' : '') + esc(n.Title) + '</div>' + (n.unread ? '<span class="chip st-預約中 nnew">🆕 未讀</span>' : '') + (n.state === 'upcoming' ? chip('⏳ 尚未上架', 'st-預約') : n.state === 'ended' ? chip('📁 已下架', 'st-逾期') : '') +
     (req && (n.mine || staff) ? chip('🕓 申請置頂中', 'st-預約') : '') + (n.PinState === '置頂被駁回' && n.mine ? chip('置頂被駁回', 'st-逾期') : '') + '</div>' +
     '<div class="meta">公告人：<b>' + esc(n.Author) + '</b> · ' + esc(fmt(n.CreatedAt)) + (n.EditedAt ? ' · 已修改 ' + esc(fmt(n.EditedAt)) : '') + '</div>' +
+    (n.StartAt || n.EndAt ? '<div class="meta">🕒 上架 ' + esc(fmt(n.StartAt)) + ' → 下架 ' + esc(fmt(n.EndAt)) + '</div>' : '') +
     '<p style="white-space:pre-wrap;margin:10px 0 0;line-height:1.6">' + esc(n.Body) + '</p>' +
     AT.view('notice', n.NoticeID, n.Files, n.Author);
   var b = '', id = ' data-id="' + esc(n.NoticeID) + '"';
@@ -49,7 +56,7 @@ function watchUnread() {
   cards.forEach(function (c) { WATCH.io.observe(c); });
 }
 document.addEventListener('visibilitychange', function () { if (!document.hidden && document.querySelector('.card[data-unread="1"]')) watchUnread(); });
-function find(id) { var d = st.d || {}; return [].concat(d.pinned || [], d.items || [], d.requests || []).filter(function (n) { return n.NoticeID === id; })[0]; }
+function find(id) { var d = st.d || {}; return [].concat(d.pinned || [], d.items || [], d.requests || [], d.hidden || []).filter(function (n) { return n.NoticeID === id; })[0]; }
 function reload() { return A.api('notice.list', { limit: st.limit }).then(function (d) { st.d = d; }); }
 
 A.registerModule({
@@ -64,7 +71,7 @@ A.registerModule({
     var d = st.d, staff = A.isStaff();
     if (tab === 'new') {
       return '<form class="card" data-submit="post"><h3 style="margin-top:0">發布公告</h3>' + field('主旨', 'Title', '', { req: true, max: 100 }) +
-        field('內容', 'Body', '', { type: 'textarea', req: true }) + fileBox(0) +
+        field('內容', 'Body', '', { type: 'textarea', req: true }) + timeFields(nowInput(), '') + fileBox(0) +
         '<label class="f" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="pin" value="1" id="pinchk"><span>' + (staff ? '發布後直接置頂' : '同時申請置頂（需後台管理員核准）') + '</span></label>' +
         (staff ? '' : '<div id="pinnote" style="display:none">' + field('申請置頂的理由（選填）', 'PinNote', '', { max: 200 }) + '</div>') +
         '<button class="btn">發布</button></form>';
@@ -77,6 +84,7 @@ A.registerModule({
     var out = '';
     if (d.pinned.length) out += '<div class="sectitle">📌 置頂公告</div>' + d.pinned.map(card).join('');
     out += '<div class="sectitle">最新公告</div>' + (d.items.length ? d.items.map(card).join('') : (d.pinned.length ? '' : emptyMsg('目前沒有公告')));
+    if (d.hidden && d.hidden.length) out += '<details style="margin-top:16px"><summary style="cursor:pointer;font-weight:800">📁 未上架／已下架的公告（' + d.hidden.length + '）<span class="muted" style="font-weight:400">　只有公告人與後台管理員看得到</span></summary><div style="margin-top:8px">' + d.hidden.map(card).join('') + '</div></details>';
     if (d.hasMore) out += '<div style="text-align:center;margin:12px 0"><button class="btn ghost" data-act="more">顯示更多（還有 ' + (d.total - d.items.length) + ' 則）</button></div>';
     return out;
   },
@@ -86,10 +94,10 @@ A.registerModule({
     if (chk && box) chk.addEventListener('change', function () { box.style.display = chk.checked ? '' : 'none'; });
   },
   actions: {
-    more: async function () { st.limit += 10; await reload(); A.renderView(); },
+    more: async function () { st.limit += 100; await reload(); A.renderView(); },
     edit: function (el) {
       var n = find(el.dataset.id); if (!n) return;
-      A.openModal('<h3>修改公告</h3><form data-submit="editSave"><input type="hidden" name="id" value="' + esc(n.NoticeID) + '">' + field('主旨', 'Title', n.Title, { req: true, max: 100 }) + field('內容', 'Body', n.Body, { type: 'textarea', req: true }) +
+      A.openModal('<h3>修改公告</h3><form data-submit="editSave"><input type="hidden" name="id" value="' + esc(n.NoticeID) + '">' + field('主旨', 'Title', n.Title, { req: true, max: 100 }) + field('內容', 'Body', n.Body, { type: 'textarea', req: true }) + timeFields(toInput(n.StartAt || n.CreatedAt), toInput(n.EndAt)) +
         ((n.Files || []).length ? '<div class="f" style="margin-bottom:14px"><div style="font-size:15px;color:var(--muted);font-weight:600;margin-bottom:5px">目前的附件（勾選＝移除）</div>' + n.Files.map(function (x) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="rm" value="' + esc(x.id) + '"> 📎 ' + esc(x.name) + '（' + sizeTxt(x.size) + '）</label>'; }).join('') + '</div>' : '') + fileBox((n.Files || []).length) +
         '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">儲存</button></div></form>');
     },
@@ -108,7 +116,7 @@ A.registerModule({
       var d = formData(f); delete d.files; d.pin = f.pin && f.pin.checked ? 1 : 0;
       try { d.NewFiles = await readFiles(f); } catch (e) { return A.toast(e.message, 'err'); }
       busy(f, true); try { await C('post', d); } finally { busy(f, false); }
-      st.limit = 10; A.go('mod:notice', 'list');
+      st.limit = 100; A.go('mod:notice', 'list');
     },
     editSave: async function (f) {
       var d = formData(f); delete d.files; delete d.rm; d.RemoveFiles = Array.prototype.map.call(f.querySelectorAll('input[name=rm]:checked'), function (x) { return x.value; });
