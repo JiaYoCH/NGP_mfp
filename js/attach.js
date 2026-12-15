@@ -41,7 +41,7 @@ function viewFiles(kind, id, files, who) {
     var c = CACHE[x.id];
     return '<figure class="aimg-f"><img class="aimg" alt="' + esc(x.name) + '" data-k="' + esc(kind) + '" data-id="' + esc(id) + '" data-fid="' + esc(x.id) + '"' + (c ? ' src="' + c.url + '"' : ' data-lz="1"') + '>' + (c ? '' : '<div class="aimg-wait muted">圖片載入中…</div>') + '</figure>';
   }).join('') + '</div>';
-  if (docs.length) h += '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><div class="meta" style="width:100%">附件由 ' + esc(who) + ' 上傳，請確認是可信任的來源再開啟。</div>' + docs.map(function (x) {
+  if (docs.length) h += '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><div class="meta" style="width:100%">附件上傳者：' + esc(who) + '</div>' + docs.map(function (x) {
     return '<button type="button" class="btn ghost sm" data-act="dl" data-id="' + esc(id) + '" data-fid="' + esc(x.id) + '">⬇ 下載 ' + esc(x.name) + '（' + sizeTxt(x.size) + '）</button>'; }).join('') + '</div>';
   return h;
 }
