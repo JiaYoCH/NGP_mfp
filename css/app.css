@@ -116,3 +116,17 @@ nav.tabs.sub .modname{width:auto}
 input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:0;padding:0;flex:none;accent-color:var(--brand);box-shadow:none;border-radius:6px}
 input[type=radio]{border-radius:50%}
 details.card>summary::-webkit-details-marker{display:none}
+
+/* 排班日曆 */
+.cal-wrap{overflow-x:auto}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;min-width:640px}
+.cal-h{text-align:center;font-weight:800;color:var(--muted);padding:6px 0;font-size:14px}
+.cal-c{min-height:92px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:5px 6px;font-size:13px;line-height:1.35;overflow:hidden}
+.cal-x{background:transparent;border-color:transparent}
+.cal-we{background:#fafafa;color:#8a8a8a}
+.cal-today{border-color:var(--brand,#1f8f86);box-shadow:0 0 0 2px rgba(31,143,134,.25)}
+.cal-has{cursor:pointer}
+.cal-has:hover{background:#f3fbfa}
+.cal-d{font-weight:800;margin-bottom:2px}
+.cal-e{padding:1px 0;word-break:break-all}
+@media (max-width:620px){.cal{min-width:560px}.cal-c{min-height:78px;font-size:12px}}

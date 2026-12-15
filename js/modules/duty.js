@@ -168,6 +168,8 @@ function make(K) {
     var slots = K.slots.length > 1 ? field('時段', 'slot', K.slots[0], { type: 'select', options: K.slots, req: true }) : '<input type="hidden" name="slot" value="' + esc(K.slots[0]) + '">';
     var today = localToday();
     var h = '<datalist id="dl-duty">' + peopleOpts() + '</datalist>' +
+      '<div class="sectitle" style="margin-top:0">📅 本月排班日曆</div>' + calView() +
+      '<div class="sectitle">新增排班</div>' +
       '<form class="card" data-submit="shiftAdd"><h3 style="margin-top:0">➕ 快速排班</h3><p class="muted" style="margin-top:0">選日期範圍、星期、時段，再加入人員（老師與學助都可以），按一次就排好整段時間。同一天只排一天，起訖填同一天即可。</p>' +
       '<div class="grid2">' + field('開始日期', 'from', today, { type: 'date', req: true }) + field('結束日期', 'to', today, { type: 'date', req: true }) + '</div>' +
       '<div class="f"><span>星期</span><div class="row" style="gap:12px">' + [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<label class="row" style="gap:4px"><input type="checkbox" name="wd" value="' + d + '"' + (d >= 1 && d <= 5 ? ' checked' : '') + '> ' + WD[d] + '</label>'; }).join('') + '</div></div>' +
@@ -179,10 +181,30 @@ function make(K) {
     return h;
   }
   function chipsHtml() { return st.chips.length ? st.chips.map(function (c, i) { return '<span class="chip">' + esc(c.Name) + ' <button type="button" class="btn link" style="padding:0 0 0 4px" data-act="chipDel" data-i="' + i + '">✕</button></span>'; }).join('') : '<span class="muted">還沒有加入人員</span>'; }
+  // ───────── 後台：本月排班日曆 ─────────
+  function shiftMonth(m, d) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1 + d; var dt = new Date(Date.UTC(y, mo, 1)); return dt.getUTCFullYear() + '-' + ('0' + (dt.getUTCMonth() + 1)).slice(-2); }
+  function calView() {
+    var m = st.am, rows = st.adm ? st.adm.rows : null, today = localToday();
+    var head = '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost sm" data-act="amPrev" aria-label="上個月">‹</button><input type="month" id="admm" value="' + esc(m) + '" style="max-width:200px"><button class="btn ghost sm" data-act="amNext" aria-label="下個月">›</button><button class="btn ghost sm" data-act="amToday">回到本月</button></div>';
+    if (!rows) return head + emptyMsg('載入中…');
+    var by = {}; rows.forEach(function (v) { (by[v.Date] = by[v.Date] || []).push(v); });
+    var first = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).getUTCDay(), days = +monthRange(m).to.slice(8, 10), cells = '';
+    for (var i = 0; i < first; i++) cells += '<div class="cal-c cal-x"></div>';
+    for (var d = 1; d <= days; d++) {
+      var ds = m + '-' + (d < 10 ? '0' : '') + d, list = (by[ds] || []).slice().sort(function (a, b) { return String(a.Slot) < String(b.Slot) ? -1 : String(a.Slot) > String(b.Slot) ? 1 : 0; }), wd = (first + d - 1) % 7;
+      cells += '<div class="cal-c' + (wd === 0 || wd === 6 ? ' cal-we' : '') + (ds === today ? ' cal-today' : '') + (list.length ? ' cal-has" data-act="calDay" data-d="' + ds : '') + '"><div class="cal-d">' + d + '</div>' + list.map(function (v) {
+        var who = v.SubName ? v.SubName + '（代）' : v.Name, mark = v.State === '已簽到' ? ' ✅' : /^未簽到/.test(v.State || '') ? ' ⚠️' : '';
+        return '<div class="cal-e">' + (K.slots.length > 1 ? '<b>' + esc(v.Slot) + '</b> ' : '') + esc(who) + mark + '</div>';
+      }).join('') + '</div>';
+    }
+    var total = rows.length, people = {}; rows.forEach(function (v) { people[v.SubName || v.Name] = 1; });
+    return head + '<div class="cal-wrap"><div class="cal">' + WD.map(function (w, i) { return '<div class="cal-h' + (i === 0 || i === 6 ? ' cal-we' : '') + '">' + w + '</div>'; }).join('') + cells + '</div></div>' +
+      '<div class="muted" style="margin:8px 2px 0;font-size:13px">這個月共 ' + total + ' 筆班、' + Object.keys(people).length + ' 位人員。點有班的那一天可看詳細；' + (K.slots.length > 1 ? '字母是時段，' : '') + '✅ 已簽到，⚠️ 已過時間未簽到，「（代）」是代課。</div>';
+  }
   function admList() {
     if (!st.adm) return emptyMsg('載入中…');
     var rows = st.adm.rows;
-    var head = '<div class="toolbar"><input type="month" id="admm" value="' + esc(st.am) + '" style="max-width:220px"><button class="btn ghost" data-act="delSel">🗑 刪除勾選的班</button></div>';
+    var head = '<div class="toolbar"><button class="btn ghost" data-act="delSel">🗑 刪除勾選的班</button></div>';
     if (!rows.length) return head + emptyMsg('這個月沒有排班');
     return head + '<div class="card scroll"><table class="tbl"><tr><th></th><th>日期</th><th>時段</th><th>人員</th><th>狀態</th></tr>' + rows.map(function (v) {
       return '<tr><td><input type="checkbox" class="selshift" value="' + esc(v.ShiftID) + '"></td><td>' + esc(fmtDate(v.Date)) + '</td><td>' + esc(v.Slot) + '</td><td>' + esc(v.Name) + (v.SubName ? '<div class="meta">→ 代課：' + esc(v.SubName) + '</div>' : '') + '</td><td>' + stateChip(v) + '</td></tr>';
@@ -320,6 +342,15 @@ function make(K) {
         inp.value = ''; $('#chips').innerHTML = chipsHtml(); inp.focus();
       },
       chipDel: function (el) { st.chips.splice(Number(el.dataset.i), 1); $('#chips').innerHTML = chipsHtml(); },
+      amPrev: async function () { st.am = shiftMonth(st.am, -1); await loadAdm(); A.renderView(); },
+      amNext: async function () { st.am = shiftMonth(st.am, 1); await loadAdm(); A.renderView(); },
+      amToday: async function () { st.am = monthOf(localToday()); await loadAdm(); A.renderView(); },
+      calDay: function (el) {
+        var d = el.dataset.d, list = ((st.adm && st.adm.rows) || []).filter(function (v) { return v.Date === d; });
+        A.openModal('<h3>' + esc(fmtDate(d)) + '</h3>' + list.map(function (v) {
+          return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eee">' + (K.slots.length > 1 ? chip(v.Slot) : '') + '<b>' + esc(v.SubName ? v.SubName : v.Name) + '</b>' + (v.SubName ? '<span class="muted">（代 ' + esc(v.Name) + '）</span>' : '') + stateChip(v) + '</div>';
+        }).join('') + '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="mclose">關閉</button></div>');
+      },
       delSel: async function () {
         var ids = Array.prototype.map.call(document.querySelectorAll('.selshift:checked'), function (x) { return x.value; });
         if (!ids.length) { toast('請先勾選要刪除的班'); return; }
