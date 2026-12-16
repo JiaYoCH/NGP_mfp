@@ -107,7 +107,7 @@ function viewMine() {
     return '<div class="card"><div class="loanrow"><div class="grow"><div style="font-weight:700">' + esc(r.Title) + '</div><div class="meta">' + (r.Status === '可取書' ? '已為你保留到 <b>' + esc(r.HoldUntil) + '</b>，請到圖書區借閱' : '排隊第 ' + r.Pos + ' 位' + (r.OnLoan ? '（書目前借出中，歸還後會寄信通知）' : '')) + '</div></div>' +
       (r.Status === '可取書' ? '<span class="chip st-在館">可取書</span>' : '<span class="chip st-預約中">排隊中</span>') + '</div><div style="margin-top:10px"><button class="btn ghost sm" data-act="cancelRes" data-id="' + esc(r.ResID) + '">取消預約</button></div></div>';
   }).join('') : emptyMsg('沒有預約中的書');
-  h += '<div class="sectitle">借閱與歸還紀錄（唯讀）</div>' + evBox();
+  h += '<div class="sectitle">借閱與歸還紀錄</div>' + evBox();
   return h;
 }
 
