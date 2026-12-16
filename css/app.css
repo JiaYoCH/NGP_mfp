@@ -175,3 +175,10 @@ details.card>summary::-webkit-details-marker{display:none}
 .rolltbl select,.rolltbl input{min-height:44px;min-width:7.5em;padding:6px 10px}.rolltbl input.need{border-color:var(--rose);background:var(--rose-soft)}.rolltbl td{vertical-align:middle}
 .rolltbl tr.rl-late-row td{background:#fff6f4}
 @media (max-width:700px){.rolltbl,.rolltbl tbody,.rolltbl tr,.rolltbl td{display:block;width:100%}.rolltbl tr:first-child{display:none}.rolltbl tr{padding:8px 4px;border-bottom:1px solid var(--line)}.rolltbl td{display:flex;gap:8px;align-items:center;padding:4px 0;border:0}.rolltbl td::before{content:attr(data-l);flex:none;width:5.5em;color:var(--muted);font-weight:700}.rolltbl td select,.rolltbl td input{flex:1;min-width:0}.rolltbl td b{font-size:calc(19px*var(--fs,1))}}
+
+/* 簽到紀錄的查詢列：日期兩格等寬，按鈕大小一致、平均排開 */
+.rectool{display:grid;gap:10px;margin-bottom:12px}
+.rectool .rt-d{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rectool .rt-b{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}
+.rectool input,.rectool .btn{width:100%;min-width:0;margin:0;box-sizing:border-box}
+.rectool .rt-d,.rectool .rt-b{min-width:0}
