@@ -299,7 +299,7 @@ function make(K) {
     var h = '<datalist id="dl-duty">' + peopleOpts(false) + '</datalist><datalist id="dl-aide">' + peopleOpts(true) + '</datalist>' +
       '<div class="sectitle" style="margin-top:0">📅 本月排班日曆</div>' + calView() +
       '<div class="sectitle">新增排班</div>' +
-      '<form class="card" data-submit="shiftAdd"><h3 style="margin-top:0">➕ 快速排班</h3><p class="muted" style="margin-top:0">選日期範圍、星期、時段、教室，再加入老師與學助，按一次就排好整段時間。同一個人同一天只會排一次。同一天只排一天，起訖填同一天即可。</p>' +
+      '<form class="card" data-submit="shiftAdd"><h3 style="margin-top:0">➕ 快速排班</h3><p class="muted" style="margin-top:0">選日期範圍、星期、時段、教室，再加入老師與學助，按一次就排好整段時間。同一個人同一天只會排一次，遇到國定假日（月曆上的紅字）會自動休息、不排班。同一天只排一天，起訖填同一天即可。</p>' +
       '<div class="grid2">' + field('開始日期', 'from', today, { type: 'date', req: true }) + field('結束日期', 'to', today, { type: 'date', req: true }) + '</div>' +
       '<div class="f"><span>星期</span><div class="row" style="gap:12px">' + [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<label class="row" style="gap:4px"><input type="checkbox" name="wd" value="' + d + '"' + (d >= 1 && d <= 5 ? ' checked' : '') + '> ' + WD[d] + '</label>'; }).join('') + '</div></div>' +
       slots +
@@ -608,7 +608,10 @@ function make(K) {
         if (!d.room) { toast('請選擇教室'); return; } if (!st.chips.length) { toast('請先加入至少一位老師'); return; } if (!st.achips.length && !noAide) { toast('請加入學助；沒有學助請勾選「這間教室沒有學助」'); return; }
         var wd = Array.prototype.map.call(f.querySelectorAll('input[name=wd]:checked'), function (x) { return Number(x.value); });
         if (!wd.length) { toast('請至少勾選一個星期'); return; }
-        await C('shiftAdd', { from: d.from, to: d.to, slot: d.slot, weekdays: wd, room: d.room, teacherIds: st.chips.map(function (c) { return c.UserID; }), aideIds: st.achips.map(function (c) { return c.UserID; }), noAide: noAide, note: d.note });
+        var skipDates = [], holOk = true; // 紅字（國定假日）自動休息不排班
+        for (var yy = +d.from.slice(0, 4); yy <= +d.to.slice(0, 4); yy++) { var hh = await holLoad(yy).catch(function () { return null; }); if (hh && hh.ok) Object.keys(hh.off).forEach(function (k) { if (k >= d.from && k <= d.to) skipDates.push(k); }); else holOk = false; }
+        if (!holOk) toast('抓不到國定假日資料，這次沒有自動略過假日，請再檢查排班表');
+        await C('shiftAdd', { skipDates: skipDates, from: d.from, to: d.to, slot: d.slot, weekdays: wd, room: d.room, teacherIds: st.chips.map(function (c) { return c.UserID; }), aideIds: st.achips.map(function (c) { return c.UserID; }), noAide: noAide, note: d.note });
         st.chips = []; st.achips = []; await loadAdm(); A.renderView();
       },
       shiftImport: async function (f) {
