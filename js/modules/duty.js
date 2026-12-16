@@ -334,7 +334,7 @@ function make(K) {
       '<div class="f"><span>老師<em>*</em>（輸入姓名後按「加入」，可加多位）</span><div class="row"><input id="dpin" list="dl-duty" placeholder="例如：陳" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="t">加入</button></div><div id="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('t') + '</div></div>' +
       '<div class="f"><span>學助<em>*</em></span><div class="row"><input id="dpin2" list="dl-aide" placeholder="例如：陳" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="a">加入</button></div><div id="achips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('a') + '</div><label class="row" style="gap:6px;margin-top:6px"><input type="checkbox" name="noAide"> 這間教室沒有學助</label></div>' +
       field('備註（選填）', 'note', '', { max: 100 }) + '<button class="btn">排班</button></form>' +
-      '<form class="card" data-submit="shiftImport"><h3 style="margin-top:0">📋 貼上排班表</h3><p class="muted" style="margin-top:0">從 Excel 複製貼上，每行一筆：<b>' + (K.id === 'asc' ? '日期　時段　教室　姓名' : '日期　教室　姓名') + '</b>。例如 <code>' + (K.id === 'asc' ? '2026/12/14　1H　A教室　湯茱迪' : '2026/12/14　A教室　湯茱迪') + '</code>。姓名需和「人員」名單一致。有任何一行錯誤就整批不匯入。</p><label class="f"><textarea name="paste" rows="6" placeholder="貼在這裡"></textarea></label><button class="btn">匯入</button></form>' +
+      '<form class="card" data-submit="shiftImport"><h3 style="margin-top:0">📋 貼上排班表</h3><p class="muted" style="margin-top:0">從 Excel 複製貼上，每行一筆：<b>' + (K.id === 'asc' ? '日期　時段　教室　姓名　職稱' : '日期　教室　姓名　職稱') + '</b>。例如 <code>' + (K.id === 'asc' ? '2026/12/14　1H　A教室　湯茱迪　教師' : '2026/12/14　A教室　湯茱迪　教師') + '</code>。職稱填<b>教師</b>或<b>學助</b>（可以不填；有填的話，會和「人員」名單裡的職稱核對，對不上就不匯入，避免把學助排成老師）。姓名需和「人員」名單一致。有任何一行錯誤就整批不匯入。</p><label class="f"><textarea name="paste" rows="6" placeholder="貼在這裡"></textarea></label><button class="btn">匯入</button></form>' +
       '<div class="sectitle">已排的班（可勾選刪除）</div>' + admList();
     return h;
   }
@@ -655,9 +655,10 @@ function make(K) {
       },
       shiftImport: async function (f) {
         var rows = String(f.paste.value).split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
-          var p = l.split(/[\t,，、 　]+/).filter(Boolean);
-          if (K.id === 'asc') return { Date: p[0], Slot: (p[1] || '').toUpperCase(), Room: p[2], Name: p.slice(3).join(' ') };
-          return { Date: p[0], Slot: '全日', Room: p[1], Name: p.slice(2).join(' ') };
+          var p = l.split(/[\t,，、 　]+/).filter(Boolean), need = K.id === 'asc' ? 4 : 3, title = '';
+          if (p.length > need && /^(教師|老師|學助)$/.test(p[p.length - 1])) { title = p.pop(); if (title === '老師') title = '教師'; }
+          if (K.id === 'asc') return { Date: p[0], Slot: (p[1] || '').toUpperCase(), Room: p[2], Name: p.slice(3).join(' '), Title: title };
+          return { Date: p[0], Slot: '全日', Room: p[1], Name: p.slice(2).join(' '), Title: title };
         });
         if (!rows.length) { toast('請先貼上排班資料'); return; }
         await C('shiftImport', { rows: rows }); f.paste.value = ''; await loadAdm(); A.renderView();
