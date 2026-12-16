@@ -146,7 +146,7 @@ function make(K) {
     h += '<div class="sectitle">今日排班</div>' + (t.length ? t.map(shiftCard).join('') : emptyMsg('今天沒有您的班'));
     if (need.length) h += '<div class="sectitle" style="color:#b9770e">需要補打卡的班（' + need.length + '）</div>' + need.map(shiftCard).join('');
     var rg = myRange(), L = myList(rg);
-    h += '<div class="sectitle">我的排班（需要代課可以在這裡找人）</div>' +
+    h += '<div class="sectitle">我的排班（代課填寫）</div>' +
       '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost sm" data-act="myPrev" aria-label="前兩週">‹ 前兩週</button><input type="date" id="myfrom" value="' + esc(rg.from) + '" style="max-width:170px"><span class="muted">～ ' + esc(rg.to) + '</span><button class="btn ghost sm" data-act="myNext" aria-label="後兩週">後兩週 ›</button><button class="btn ghost sm" data-act="myToday">回到今天</button></div>' +
       '<div class="muted" style="margin:-4px 2px 8px">一次顯示 2 週，用上面的按鈕或日期切換。</div>' +
       (L ? (L.length ? L.map(shiftCard).join('') : emptyMsg('這兩週沒有排班')) : emptyMsg('載入中…'));
