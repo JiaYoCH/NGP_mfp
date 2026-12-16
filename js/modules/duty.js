@@ -372,7 +372,7 @@ function make(K) {
       return '<div style="padding:8px 0;border-top:1px solid #eee"><b>' + esc(x.SignerName) + '</b>　' + esc(fmtDate(x.Date)) + ' ' + esc(x.Slot) + '<div class="meta">' + (x.InMode === '補打卡' ? '補打卡：' + esc(x.InReason) : '') + (x.OutMode === '補打卡' ? ' 補簽退：' + esc(x.OutReason) : '') + '</div><div class="row" style="margin-top:6px"><button class="btn sm" data-act="review" data-id="' + esc(x.SignID) + '" data-d="核可">核可</button><button class="btn ghost sm" data-act="review" data-id="' + esc(x.SignID) + '" data-d="退回">退回</button></div></div>';
     }).join('') + '</div>';
     if (staff) h += '<div class="toolbar"><input id="rsearch" type="search" placeholder="搜尋人員姓名（只看部分人的時數）" value="' + esc(st.rq) + '"></div>';
-    h += '<div class="sectitle">' + (staff ? '個人統計' : '我的統計') + '（' + esc(r.from) + ' ～ ' + esc(r.to) + '）</div><div id="recsum"></div>';
+    h += '<div class="sectitle">' + (staff ? '統計' : '我的統計') + '（' + esc(r.from) + ' ～ ' + esc(r.to) + '）</div><div id="recsum"></div>';
     h += '<div class="sectitle">明細</div><div class="toolbar"><select id="rfs"><option value="">全部狀態</option>' + ['已簽到', '補打卡', '未簽到', '缺簽退'].map(function (n) { return '<option' + (st.rs === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div><div id="reclist"></div>';
     return h;
   }
@@ -571,7 +571,7 @@ function make(K) {
         }));
         var sh = ['人員', '應簽到', '已簽到', '補打卡', '未簽到'].concat(K.id === 'vac' ? ['晚到'] : []);
         var sum = [sh].concat(recSummary().map(function (s) { return [s.Name, s.total, s.signed, s.makeup, s.missed].concat(K.id === 'vac' ? [s.late] : []); }));
-        downloadXlsx(K.name + '簽到紀錄_' + st.rec.from + '_' + st.rec.to + '.xlsx', [{ name: '明細', rows: detail }, { name: '個人統計', rows: sum }]);
+        downloadXlsx(K.name + '簽到紀錄_' + st.rec.from + '_' + st.rec.to + '.xlsx', [{ name: '明細', rows: detail }, { name: '統計', rows: sum }]);
       },
       recCsv: function () {
         if (!st.rec) return;
