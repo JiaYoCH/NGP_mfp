@@ -393,7 +393,7 @@ function make(K) {
   function recSummary() { var q = recQ(); return st.rec.summary.filter(function (x) { return !q || x.Name.toLowerCase().indexOf(q) >= 0; }); }
   function viewRecords() {
     var f = st.rf, r = st.rec, staff = !!(r && r.isStaff), canRev = !!(r && r.canReview);
-    var h = '<div class="toolbar"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"><button class="btn sm" data-act="recGo">查詢</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + (staff ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div>';
+    var h = '<div class="toolbar"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"><button class="btn sm" data-act="recGo">查詢</button><button class="btn ghost sm" data-act="recMonth" data-n="0">本月</button><button class="btn ghost sm" data-act="recMonth" data-n="-1">上個月</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + (staff ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div>';
     if (!r) return h + emptyMsg('載入中…');
     if (!staff) h += '<div class="muted" style="margin:0 2px 8px">這裡只會顯示您自己的簽到紀錄。</div>';
     var pend = canRev ? r.rows.filter(function (x) { return x.Review === '待核可'; }) : [];
@@ -480,7 +480,7 @@ function make(K) {
     load: async function (tab) {
       var today = localToday();
       if (!st.month) st.month = monthOf(today); if (!st.am) st.am = monthOf(today);
-      if (!st.rf) st.rf = { from: monthRange(monthOf(today)).from, to: today };
+      if (!st.rf) st.rf = { from: monthRange(monthOf(today)).from, to: monthRange(monthOf(today)).to }; // 預設看整個月
       if (tab === 'sched' || tab === 'shifts' || tab === 'roll' || tab === 'dayoff') await loadDays();
       if (tab === 'today') { st.ov = await Q('overview'); st.myRows = null; await loadMy(); }
       else if (tab === 'sched') await loadSched();
@@ -595,6 +595,7 @@ function make(K) {
         catch (e) { if (e.code === 'HASSIGN') { if (!await ask(e.message + '\n仍要刪除嗎？', '仍要刪除')) return; await C('shiftDelete', { ids: ids, force: true }); } else return; }
         A.refresh();
       },
+      recMonth: async function (el) { var m = monthOf(localToday()), y = +m.slice(0, 4), mo = +m.slice(5, 7) + Number(el.dataset.n); while (mo < 1) { mo += 12; y--; } var mm = y + '-' + (mo < 10 ? '0' : '') + mo, r = monthRange(mm); st.rf = { from: r.from, to: r.to }; await loadRec(); A.renderView(); },
       recGo: async function () { await loadRec(); A.renderView(); },
       recXlsx: function () {
         if (!st.rec) return;
