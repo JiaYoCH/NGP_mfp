@@ -120,9 +120,9 @@ function decodeBuf(buf) { try { return new TextDecoder('utf-8', { fatal: true })
 function registerModule(m) { MODS[m.id] = m; }
 
 // ───────── 多帳號（共用電腦）：最多 4 位老師同時登入，上方選單切換 ─────────
-var MAX_ACCTS = 4;
+function maxAccts() { var n = Number(S.settings && S.settings.MaxAccounts); return n >= 1 && n <= 10 ? Math.floor(n) : 4; }
 function acctList() { try { var a = JSON.parse(store('accts') || '[]'); return Array.isArray(a) ? a.filter(function (x) { return x && x.tok; }) : []; } catch (e) { return []; } }
-function acctSave(a) { store('accts', JSON.stringify(a.slice(0, MAX_ACCTS))); }
+function acctSave(a) { store('accts', JSON.stringify(a.slice(0, 10))); }
 function acctUser(x) { try { return JSON.parse(x.snap || '{}').user || {}; } catch (e) { return {}; } }
 function acctPut(tok, snap) { // 記錄／更新這位老師；同一人重複登入只留最新一筆
   var u = null; try { u = JSON.parse(snap).user; } catch (e) {}
@@ -146,19 +146,20 @@ function whoHtml() {
     var u = acctUser(x), on = x.tok === S.token;
     return '<button type="button" class="acct-it' + (on ? ' on' : '') + '" data-act="acctSwitch" data-tok="' + esc(x.tok) + '"><span class="ck">' + (on ? '✓' : '') + '</span><span><b>' + esc(u.Name || '') + '</b><small>' + esc([u.Class, ROLE[u.Role]].filter(Boolean).join(' · ')) + '</small></span></button>';
   }).join('');
-  var full = list.length >= MAX_ACCTS;
+  var full = list.length >= maxAccts();
   return '<div class="who"><div class="acct"><button type="button" class="btn ghost sm acct-btn" data-act="acctMenu" aria-haspopup="true">' + esc(me.Name) + ' ▾</button>' +
     '<div class="acct-menu" id="acctMenu" hidden><div class="acct-h">目前使用者：<b>' + esc(me.Name) + '</b>（' + esc(ROLE[me.Role]) + '）</div>' + (list.length > 1 ? '<div class="acct-s">點名字可切換使用者</div>' + items : '') +
-    (full ? '<div class="acct-s">已有 ' + MAX_ACCTS + ' 位登入，要加入新的請先登出其中一位</div>' : '<button type="button" class="acct-it" data-act="acctAdd"><span class="ck">＋</span><span><b>加入另一位老師登入</b></span></button>') +
+    (full ? '<div class="acct-s">已有 ' + list.length + ' 位登入（上限 ' + maxAccts() + ' 位），要加入新的請先登出其中一位</div>' : '<button type="button" class="acct-it" data-act="acctAdd"><span class="ck">＋</span><span><b>加入另一位老師登入</b></span></button>') +
     (list.length > 1 ? '<button type="button" class="acct-it" data-act="logoutAll"><span class="ck">⎋</span><span><b>全部登出</b></span></button>' : '') + '</div></div>' +
     '<button class="btn ghost sm" data-act="logout">登出</button></div>';
 }
-function idleMinutes() { var m = Number((window.APP_CONFIG || {}).IDLE_MINUTES); return m > 0 ? m : 20; }
+function idleMinutes() { var m = Number((window.APP_CONFIG || {}).IDLE_MINUTES); return m > 0 ? m : 720; }
+function idleText() { var m = idleMinutes(); return m % 60 === 0 ? (m / 60) + ' 小時' : m + ' 分鐘'; }
 function idleMark() { store('ngp_act', String(Date.now())); }
 function idleCheck() {
   if (!S.token || !S.user) return;
   var last = Number(store('ngp_act') || 0);
-  if (last && Date.now() - last > idleMinutes() * 60000) logoutAll('已超過 ' + idleMinutes() + ' 分鐘沒有操作，為了保護資料已自動登出，請重新登入。');
+  if (last && Date.now() - last > idleMinutes() * 60000) logoutAll('已超過 ' + idleText() + '沒有操作，為了保護資料已自動登出，請重新登入。');
 }
 
 // ───────── 登入 / 啟用 ─────────
@@ -469,7 +470,7 @@ setInterval(idleCheck, 30000); document.addEventListener('visibilitychange', fun
 window.addEventListener('load', async function () {
   pingApi();
   var tok = store('tok'), snap = null;
-  if (tok) { var la = Number(store('ngp_act') || 0); if (la && Date.now() - la > idleMinutes() * 60000) { logoutAll('已超過 ' + idleMinutes() + ' 分鐘沒有操作，為了保護資料已自動登出，請重新登入。'); return; } }
+  if (tok) { var la = Number(store('ngp_act') || 0); if (la && Date.now() - la > idleMinutes() * 60000) { logoutAll('已超過 ' + idleText() + '沒有操作，為了保護資料已自動登出，請重新登入。'); return; } }
   if (tok) { try { snap = JSON.parse(store('meSnap') || 'null'); } catch (e) { snap = null; } }
   if (tok && snap && snap.user && snap.settings) {
     S.token = tok; S.user = snap.user; S.settings = snap.settings; S.modules = snap.modules || [];
