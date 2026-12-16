@@ -235,6 +235,7 @@ function prefetchAll() {
   ['asc', 'vac'].forEach(function (k) { if (ids.indexOf(k) >= 0) list.push([k + '.overview']); });
   if (ids.indexOf('notice') >= 0) list.push(['notice.list', { limit: 100 }]);
   if (ids.indexOf('circ') >= 0) list.push(['circ.list']);
+  ids.forEach(function (id) { var m = MODS[id]; if (m && m.prefetch) { try { list = list.concat(m.prefetch()); } catch (e) {} } });
   var i = 0; (function next() { if (i >= list.length || !S.token) return; var x = list[i++]; api(x[0], x[1]).then(next, next); })();
 }
 

@@ -13,13 +13,22 @@ function today() { var d = new Date(); return d.getFullYear() + '-' + z2(d.getMo
 function monthRange(m) { var y = +m.slice(0, 4), mo = +m.slice(5, 7), last = new Date(Date.UTC(y, mo, 0)).getUTCDate(); return { from: m + '-01', to: m + '-' + z2(last) }; }
 function shiftMonth(m, k) { var dt = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + k, 1)); return dt.getUTCFullYear() + '-' + z2(dt.getUTCMonth() + 1); }
 function hol() { return A.hol || { load: function () { return Promise.resolve(); }, info: function () { return null; } }; }
+function calAlive() { return !!document.querySelector('[data-act=cScope]'); }
 async function reload() {
   if (!st.month) st.month = today().slice(0, 7);
-  var r = monthRange(st.month), jobs = [A.api('cal.list', r), hol().load(+st.month.slice(0, 4)).catch(function () {})];
-  if (st.scope === 'me') ['asc', 'vac'].forEach(function (k) { jobs.push(A.api(k + '.schedule', r).then(function (d) { return { k: k, rows: d.rows || [] }; }, function () { return { k: k, rows: [] }; })); });
-  var P = await Promise.all(jobs); st.d = P[0]; st.shifts = [];
-  P.slice(2).forEach(function (x) { x.rows.forEach(function (v) { if (v.mine || v.original) st.shifts.push({ shift: true, Date: v.Date, Title: (x.k === 'asc' ? '課後班 ' : '寒暑假 ') + v.Slot, Scope: '排班' }); }); });
+  var m = st.month, r = monthRange(m);
+  st.d = await A.api('cal.list', r); st.shifts = [];
   if (!st.cls) st.cls = st.d.myClass || (st.d.classes[0] || '');
+  // 國定假日與「我的排班」不擋畫面：行事曆先顯示，這些資料到了再補上
+  var h = hol(), y = +m.slice(0, 4);
+  if (!(h.info && h.info(m + '-01'))) h.load(y).catch(function () {}).then(function () { if (st.month === m && calAlive()) A.renderView(); });
+  if (st.scope === 'me') ['asc', 'vac'].forEach(function (k) {
+    A.api(k + '.schedule', r).then(function (d) { return d.rows || []; }, function () { return []; }).then(function (rows) {
+      if (st.month !== m || st.scope !== 'me') return;
+      rows.forEach(function (v) { if (v.mine || v.original) st.shifts.push({ shift: true, Date: v.Date, Title: (k === 'asc' ? '課後班 ' : '寒暑假 ') + v.Slot, Scope: '排班' }); });
+      if (calAlive()) A.renderView();
+    });
+  });
 }
 function myId() { return A.S.user.UserID; }
 function visible() {
@@ -94,6 +103,7 @@ A.registerModule({
   id: 'cal',
   tabs: function () { return [{ id: 'main', label: '📅 行事曆' }]; },
   load: async function () { await reload(); },
+  prefetch: function () { var r = monthRange(today().slice(0, 7)), ids = (A.S.modules || []).map(function (x) { return x.id; }), l = [['cal.list', r]]; ['asc', 'vac'].forEach(function (k) { if (ids.indexOf(k) >= 0) l.push([k + '.schedule', r]); }); return l; },
   render: function () { return view(); },
   onChange: function (e) {
     if (e.target.id === 'calCls') { st.cls = e.target.value; A.renderView(); }
