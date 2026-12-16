@@ -41,6 +41,7 @@ function holLoad(y) {
   return HOL_PEND[y];
 }
 function holInfo(ds) { var h = HOL[ds.slice(0, 4)]; if (!h || !h.ok) return null; return h; }
+var HOLBASE = holInfo;
 
 function fmtDate(d) { var p = String(d).split('-'), w = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); return p[0] + '/' + p[1] + '/' + p[2] + '（' + WD[w] + '）'; }
 function hm(s) { return s ? String(s).slice(11, 16) : ''; }
@@ -250,6 +251,32 @@ function make(K) {
     catch (e) { Object.keys(old).forEach(function (k) { row[k] = old[k]; }); delete row._busy; }
     renderRoll();
   }
+  // 學校自己設定的放假／補班（主任、加置人員在「放假／補班」分頁設定）會蓋過政府的國定假日資料
+  function holInfo(ds) {
+    var o = st.ovr, b = HOLBASE(ds);
+    if (o && o.off[ds] !== undefined) { var f = {}; f[ds] = o.off[ds] || '放假'; return { ok: true, off: f, work: {}, school: true }; }
+    if (o && o.work[ds] !== undefined) { var w = {}; w[ds] = o.work[ds] || '補班'; return { ok: true, off: {}, work: w, school: true }; }
+    return b;
+  }
+  function canDay(u) { return !!u && (u.Role === 0 || u.Title === '主任' || u.Title === '加置人員'); }
+  async function loadDays() {
+    try { var r = await Q('dayList'); st.days = r.rows || []; } catch (e) { st.days = st.days || []; }
+    st.ovr = { off: {}, work: {} };
+    st.days.forEach(function (x) { (x.Type === '補班' ? st.ovr.work : st.ovr.off)[x.Date] = x.Note || ''; });
+  }
+  function wdOf(ds) { return WD[new Date(ds + 'T00:00:00Z').getUTCDay()]; }
+  function viewDayoff() {
+    var rows = st.days || [], today = localToday();
+    var h = '<form class="card" data-submit="daySave"><h3 style="margin-top:0">🗓 新增放假／補班</h3><p class="muted" style="margin-top:0">政府的國定假日（月曆上的紅字）本來就會自動休息。這裡可以另外設定：<b>放假</b>＝學校自己加的休息日（例如彈性放假、停班）；<b>補班</b>＝學校要上班的日子（例如週六補班，或國定假日仍要上班）。設定會蓋過政府的假日資料，排班表、點名接送、快速排班都會跟著用。</p>' +
+      '<div class="grid2">' + field('類型', 'type', '放假', { type: 'select', options: ['放假', '補班'], req: true }) + field('說明（選填）', 'note', '', { placeholder: '例如：補班、校慶補休' }) + '</div>' +
+      '<div class="grid2">' + field('開始日期', 'from', today, { type: 'date', req: true }) + field('結束日期', 'to', today, { type: 'date', req: true }) + '</div>' +
+      '<button class="btn" type="submit">新增</button></form>' +
+      '<div class="sectitle">已設定的放假／補班（' + rows.length + ' 天）</div>';
+    if (!rows.length) return h + emptyMsg('還沒有設定。');
+    return h + '<div class="card scroll"><table class="tbl"><tr><th>日期</th><th>類型</th><th>說明</th><th>設定人</th><th></th></tr>' + rows.map(function (r) {
+      return '<tr><td>' + esc(r.Date) + '（' + wdOf(r.Date) + '）</td><td>' + (r.Type === '補班' ? '<span class="badge ok">補班（上班）</span>' : '<span class="badge warn">放假</span>') + '</td><td>' + esc(r.Note || '') + '</td><td>' + esc(r.By || '') + '</td><td><button class="btn ghost sm" data-act="dayDel" data-d="' + esc(r.Date) + '">取消</button></td></tr>';
+    }).join('') + '</table></div>';
+  }
   function viewRollSet() {
     if (!st.rset) return emptyMsg('載入中…');
     var R = st.rset, rooms = R.rooms || [], by = {}, cls = [], inRoom = {}, rl = rooms.slice();
@@ -446,6 +473,7 @@ function make(K) {
     tabs: function (user) {
       // 順序：老師都能用的在前，後台管理員才有的接在後面
       var t = [{ id: 'today', label: '✍️ 今日簽到' }, { id: 'roll', label: '🧒 點名接送' }, { id: 'sched', label: '📅 排班表' }, { id: 'stu', label: '👨‍🎓 學生連絡資訊' }, { id: 'records', label: '📊 簽到紀錄' }];
+      if (canDay(user)) t.splice(5, 0, { id: 'dayoff', label: '🗓 放假／補班' });
       if (user.Role <= 1) t.push({ id: 'shifts', label: '📝 排班管理' }, { id: 'stuadmin', label: '🗂 學生名冊' }, { id: 'rollset', label: '🧒 點名名單' });
       return t;
     },
@@ -453,6 +481,7 @@ function make(K) {
       var today = localToday();
       if (!st.month) st.month = monthOf(today); if (!st.am) st.am = monthOf(today);
       if (!st.rf) st.rf = { from: monthRange(monthOf(today)).from, to: today };
+      if (tab === 'sched' || tab === 'shifts' || tab === 'roll' || tab === 'dayoff') await loadDays();
       if (tab === 'today') { st.ov = await Q('overview'); st.myRows = null; await loadMy(); }
       else if (tab === 'sched') await loadSched();
       else if (tab === 'stu') { st.stuErr = ''; try { st.stu = (await Q('students')).students; } catch (e) { st.stu = null; st.stuErr = e.message || '目前無法查看'; } }
@@ -460,9 +489,10 @@ function make(K) {
       else if (tab === 'records') await loadRec();
       else if (tab === 'stuadmin') st.stu = (await Q('students')).students;
       else if (tab === 'roll') await loadRoll();
+      else if (tab === 'dayoff') { /* 資料已在上面載入 */ }
       else if (tab === 'rollset') { st.rset = await Q('rollRoster'); st.rsel = {}; if (!st.rsRoom || st.rset.rooms.indexOf(st.rsRoom) < 0) st.rsRoom = st.rset.rooms[0] || ''; if (!st.rx.from) { st.rx.to = today; st.rx.from = monthRange(monthOf(today)).from; } }
     },
-    render: function (tab) { return { today: viewToday, sched: viewSched, stu: viewStu, shifts: viewShifts, records: viewRecords, stuadmin: viewStuAdm, roll: viewRoll, rollset: viewRollSet }[tab](); },
+    render: function (tab) { return { today: viewToday, sched: viewSched, stu: viewStu, shifts: viewShifts, dayoff: viewDayoff, records: viewRecords, stuadmin: viewStuAdm, roll: viewRoll, rollset: viewRollSet }[tab](); },
     mount: function (tab) { if (tab === 'stu') renderStuList(); if (tab === 'records') renderRecList(); if (tab === 'stuadmin') renderStuAdm(); if (tab === 'roll') renderRoll(); if (tab === 'rollset') updRollSet(); },
     onInput: function (e) {
       var id = e.target.id;
@@ -516,6 +546,7 @@ function make(K) {
         download(K.name + '點名接送紀錄_' + st.rx.from + '_' + st.rx.to + '.csv', [['日期', '教室', '班級', '學生姓名', '出席狀況', '是否超時接送', '接送人', '註記', '填寫人']].concat(r.rows.map(function (x) { return [x.Date, x.Room, x.Class, x.Name, x.Status, x.Late, x.PickBy, x.Note, x.By]; })));
         toast('已匯出 ' + r.rows.length + ' 筆');
       },
+      dayDel: async function (el) { await C('dayDelete', { dates: [el.dataset.d] }); await loadDays(); A.renderView(); },
       rsClear: async function () {
         A.openModal('<h3>學期結算：清除點名與接送紀錄</h3><p style="margin:0 0 10px">會清除「' + esc(K.name) + '」所有日期的點名與接送紀錄，<b>「常客」次數也會歸零</b>，無法復原。學生名單和學生名冊不受影響。</p><div class="note" style="margin-bottom:12px">請先按「匯出 CSV」把紀錄存起來。</div><form data-submit="rsClearGo">' + field('請輸入「清除」兩個字確認', 'confirm', '', { req: true, max: 4 }) + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">確定清除</button></div></form>', { mclose: A.closeModal });
       },
@@ -603,6 +634,10 @@ function make(K) {
       rsClearGo: async function (f) { var d = formData(f); A.closeModal(); await C('rollClear', { confirm: d.confirm }); },
       makeupSave: async function (f) { A.closeModal(); await C('sign', { shiftId: f.shiftId.value, kind: f.kind.value, makeup: true, reason: f.reason.value }); A.refresh(); },
       subSave: async function (f) { var d = formData(f); A.closeModal(); await C('setSub', { shiftId: d.shiftId, subUserId: d.subUserId }); A.refresh(); },
+      daySave: async function (f) {
+        var d = formData(f); if (d.to < d.from) { toast('結束日期不能早於開始日期'); return; }
+        await C('daySave', { type: d.type, from: d.from, to: d.to, note: d.note }); await loadDays(); A.renderView();
+      },
       shiftAdd: async function (f) {
         var d = formData(f), noAide = !!(f.noAide && f.noAide.checked);
         if (!d.room) { toast('請選擇教室'); return; } if (!st.chips.length) { toast('請先加入至少一位老師'); return; } if (!st.achips.length && !noAide) { toast('請加入學助；沒有學助請勾選「這間教室沒有學助」'); return; }
@@ -610,8 +645,11 @@ function make(K) {
         if (!wd.length) { toast('請至少勾選一個星期'); return; }
         var skipDates = [], holOk = true; // 紅字（國定假日）自動休息不排班
         for (var yy = +d.from.slice(0, 4); yy <= +d.to.slice(0, 4); yy++) { var hh = await holLoad(yy).catch(function () { return null; }); if (hh && hh.ok) Object.keys(hh.off).forEach(function (k) { if (k >= d.from && k <= d.to) skipDates.push(k); }); else holOk = false; }
-        if (!holOk) toast('抓不到國定假日資料，這次沒有自動略過假日，請再檢查排班表');
-        await C('shiftAdd', { skipDates: skipDates, from: d.from, to: d.to, slot: d.slot, weekdays: wd, room: d.room, teacherIds: st.chips.map(function (c) { return c.UserID; }), aideIds: st.achips.map(function (c) { return c.UserID; }), noAide: noAide, note: d.note });
+        var o = st.ovr || { off: {}, work: {} }, workDates = [];
+        Object.keys(o.off).forEach(function (k) { if (k >= d.from && k <= d.to && skipDates.indexOf(k) < 0) skipDates.push(k); });
+        Object.keys(o.work).forEach(function (k) { if (k >= d.from && k <= d.to) { workDates.push(k); var i = skipDates.indexOf(k); if (i >= 0) skipDates.splice(i, 1); } });
+        if (!holOk) toast('抓不到國定假日資料，這次沒有自動略過國定假日，請再檢查排班表');
+        await C('shiftAdd', { skipDates: skipDates, workDates: workDates, from: d.from, to: d.to, slot: d.slot, weekdays: wd, room: d.room, teacherIds: st.chips.map(function (c) { return c.UserID; }), aideIds: st.achips.map(function (c) { return c.UserID; }), noAide: noAide, note: d.note });
         st.chips = []; st.achips = []; await loadAdm(); A.renderView();
       },
       shiftImport: async function (f) {
