@@ -291,7 +291,7 @@ function fsCard() {
 }
 function viewProfile() {
   var u = S.user;
-  return fsCard() + '<form class="card" data-submit="saveProfile"><h3>我的資料</h3><dl class="kv" style="margin:0 0 14px"><dt>登入帳號</dt><dd>' + esc(u.LoginName) + '</dd><dt>身分</dt><dd>' + esc(ROLE[u.Role]) + '</dd></dl>' +
+  return fsCard() + '<form class="card" data-submit="saveProfile"><h3>我的資料</h3><dl class="kv" style="margin:0 0 14px"><dt>登入帳號</dt><dd>' + esc(u.LoginName) + '</dd><dt>身分</dt><dd>' + esc(ROLE[u.Role]) + '</dd>' + (u.Title ? '<dt>職稱</dt><dd>' + esc(u.Title) + '</dd>' : '') + '</dl>' +
     '<div class="grid2">' + field('姓名', 'Name', u.Name, { req: true, max: 30 }) + classSelect('Class', u.Class, false) + field('聯絡信箱', 'Email', u.Email, { type: 'email', req: true, ac: 'email', hint: '逾期提醒與通知會寄到這個信箱' }) + field('聯絡電話（選填）', 'Phone', u.Phone, { type: 'tel', inputmode: 'tel' }) + '</div>' +
     '<button class="btn">儲存</button></form>' +
     '<form class="card" data-submit="changePw"><h3>修改密碼</h3><div class="grid2">' + field('目前的密碼', 'oldPassword', '', { type: 'password', req: true, ac: 'current-password' }) + field('新密碼', 'newPassword', '', { type: 'password', req: true, ac: 'new-password', hint: '至少 8 個字元，需包含英文字母與數字' }) + '</div><button class="btn">更新密碼</button></form>';
@@ -305,7 +305,7 @@ function viewPeople() {
       var st = !u.Active ? '<span class="chip st-other">已停用</span>' : u.Paused ? '<span class="chip st-逾期">⏸ 暫停借書</span>' : (u.Role !== 9 && !u.HasPassword ? '<span class="chip st-預約中">' + (u.CodePending ? '待啟用' : '啟用碼過期') + '</span>' : '');
       var meta = [u.Class && '<span>' + esc(u.Class) + '</span>', u.Email && '<span>' + esc(u.Email) + '</span>', u.Phone && '<span>' + esc(u.Phone) + '</span>'].filter(Boolean).join('');
       return '<div class="card"><div class="loanrow"><div class="grow"><div style="font-weight:700;font-size:calc(18px*var(--fs,1))">' + esc(u.Name) + '</div>' +
-        '<div class="meta"><span>' + esc(ROLE[u.Role]) + '</span>' + (u.LoginName ? '<span>帳號 ' + esc(u.LoginName) + '</span>' : '') + (u.Note ? '<span>' + esc(u.Note) + '</span>' : '') + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + '</div>' + st + '</div>' +
+        '<div class="meta"><span>' + esc(ROLE[u.Role]) + '</span>' + (u.Title ? '<span>職稱 ' + esc(u.Title) + '</span>' : '') + (u.LoginName ? '<span>帳號 ' + esc(u.LoginName) + '</span>' : '') + (u.Note ? '<span>' + esc(u.Note) + '</span>' : '') + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + '</div>' + st + '</div>' +
         '<div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="editUser" data-id="' + esc(u.UserID) + '">編輯</button>' +
         (isStaff() && (isAdmin() || u.Role >= 2) && u.Role !== 9 ? '<button class="btn ghost sm" data-act="resetCode" data-id="' + esc(u.UserID) + '">' + (u.HasPassword ? '重設密碼' : '重發啟用碼') + '</button>' : '') + '</div></div>';
     }).join('') : emptyMsg('找不到符合的人員'));
@@ -313,14 +313,14 @@ function viewPeople() {
 function userForm(u) {
   var admin = isAdmin(), isNew = !u; u = u || { Role: 2, Active: true };
   if (!isNew && !admin && u.Role <= 1) { toast('沒有權限修改管理人員', 'err'); return; }
-  var roleSel = '';
+  var roleSel = '', titleSel = admin ? field('職稱', 'Title', u.Title || '', { type: 'select', options: [['', '（未設定）']].concat(['主任', '校護', '巡迴輔導老師', '加置人員', '教師', '學助']), hint: '主任、加置人員可看全部老師的簽到紀錄；只有主任能核准補打卡' }) : '';
   if (isNew && !admin) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者（老師、職員，可登入）'], [9, '無帳號借閱人（家長、小朋友，不能登入）']] });
   else if (isNew && admin) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者（老師、職員，可登入）'], [1, '後台管理員（可登入）'], [9, '無帳號借閱人（家長、小朋友，不能登入）']] });
   else if (!isNew && u.Role === 2 && !admin && u.UserID !== S.user.UserID) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者'], [1, '後台管理員（可處理借還、續借、管理人員）']] });
   else if (!isNew && admin && u.Role !== 9 && u.UserID !== S.user.UserID) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者'], [1, '後台管理員']] });
   var info = isNew ? '<div class="note" style="margin-bottom:12px">建立「使用者」後會產生啟用碼，請交給本人自行設定帳號密碼；「無帳號借閱人」（家長、小朋友）由後台代為登記，不需要啟用碼。</div>' : '';
   openModal('<h3>' + (isNew ? '新增人員' : '編輯 ' + esc(u.Name)) + '</h3>' + info + '<form data-submit="saveUser"><input type="hidden" name="UserID" value="' + esc(u.UserID || '') + '">' + roleSel +
-    '<div class="grid2">' + field('姓名', 'Name', u.Name || '', { req: true, max: 30 }) + classSelect('Class', u.Class, false) + field('聯絡信箱', 'Email', u.Email || '', { type: 'email' }) + field('聯絡電話', 'Phone', u.Phone || '', { type: 'tel' }) + '</div>' + field('備註', 'Note', u.Note || '') +
+    '<div class="grid2">' + field('姓名', 'Name', u.Name || '', { req: true, max: 30 }) + classSelect('Class', u.Class, false) + field('聯絡信箱', 'Email', u.Email || '', { type: 'email' }) + field('聯絡電話', 'Phone', u.Phone || '', { type: 'tel' }) + '</div>' + field('備註', 'Note', u.Note || '') + titleSel +
     ((admin || u.Role >= 2) && !isNew && u.UserID !== S.user.UserID ? field('狀態', 'Status', u.Status || '啟用中', { type: 'select', options: ['啟用中', '暫停借書', '停用'] }) + '<div class="muted" style="margin:-6px 0 12px">暫停借書：可以登入、查看、歸還已借的書，但不能再借書、預約或續借，改回「啟用中」即恢復。停用：完全不能登入。</div>' : '') +
     '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">' + (isNew ? '建立' : '儲存') + '</button></div></form>', { mclose: closeModal });
 }
@@ -346,7 +346,7 @@ function viewAdmin() {
     '<input type="file" id="usrfile" accept=".csv,.txt,.tsv" style="margin-bottom:10px"><textarea id="usrtext" placeholder="或把內容貼在這裡"></textarea><div id="usrprev" class="muted" style="margin:8px 0"></div><button class="btn" data-act="doImportUsers" id="usrbtn" disabled>確認建立</button></div>' +
     '<div class="card"><h3>🧾 操作紀錄</h3><div class="muted" style="margin:-4px 0 8px">誰在什麼時候做了什麼（借還書、改名單、改行事曆、改設定等）。可依人、動作、關鍵字篩選。</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-act="showLog">載入最近 500 筆</button></div><div id="loglist" style="margin-top:10px"></div></div>';
 }
-var UMAP = { '姓名': 'Name', 'name': 'Name', '班級': 'Class', 'class': 'Class', '身分別': 'Note', '身分': 'Note', '職稱': 'Note', '信箱': 'Email', 'email': 'Email', '電子郵件': 'Email', '電話': 'Phone', 'phone': 'Phone', '權限': 'Role', '層級': 'Role' };
+var UMAP = { '姓名': 'Name', 'name': 'Name', '班級': 'Class', 'class': 'Class', '身分別': 'Note', '身分': 'Note', '職稱': 'Title', '信箱': 'Email', 'email': 'Email', '電子郵件': 'Email', '電話': 'Phone', 'phone': 'Phone', '權限': 'Role', '層級': 'Role' };
 var usrRows = [];
 function prepUsers(text) {
   usrRows = []; var prev = $('#usrprev'), btn = $('#usrbtn'); if (!prev) return;

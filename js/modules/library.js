@@ -73,8 +73,9 @@ function renderBookList() {
 function evBox() {
   if (!st.ev) return emptyMsg('載入中…');
   var names = []; st.ev.forEach(function (e) { if (!e.mine && names.indexOf(e.name) < 0) names.push(e.name); }); names.sort();
-  return '<div class="muted" style="margin:0 2px 8px">可查看全校老師的借閱與歸還紀錄，所有人只能查看，不能修改。</div><div class="toolbar"><input id="mhq" type="search" placeholder="搜尋老師、書名、日期（例如 2026/12）" value="' + esc(st.mq) + '">' +
-    '<select id="evw"><option value="">全部老師</option><option value="me"' + (st.ew === 'me' ? ' selected' : '') + '>只看我自己</option>' + names.map(function (n) { return '<option value="n:' + esc(n) + '"' + (st.ew === 'n:' + n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' +
+  var all = S.user.Role <= 1;
+  return '<div class="muted" style="margin:0 2px 8px">' + (all ? '可查看全校老師的借閱與歸還紀錄，只能查看，不能修改。' : '這裡只會顯示您自己的借閱與歸還紀錄。') + '</div><div class="toolbar"><input id="mhq" type="search" placeholder="搜尋老師、書名、日期（例如 2026/12）" value="' + esc(st.mq) + '">' +
+    (all ? '<select id="evw"><option value="">全部老師</option><option value="me"' + (st.ew === 'me' ? ' selected' : '') + '>只看我自己</option>' + names.map(function (n) { return '<option value="n:' + esc(n) + '"' + (st.ew === 'n:' + n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : '') +
     '<select id="evt"><option value="">借閱＋歸還</option><option' + (st.et === '借閱' ? ' selected' : '') + '>借閱</option><option' + (st.et === '歸還' ? ' selected' : '') + '>歸還</option></select></div>' +
     '<div class="muted" id="mhcount" style="margin:0 2px 8px"></div><div id="mhlist"></div>';
 }

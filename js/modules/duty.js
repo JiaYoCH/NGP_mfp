@@ -320,12 +320,12 @@ function make(K) {
   }
   // 月曆：每天分「老師」「學助」兩排（人數不限，會自動換行）；有排班的那天，學助那排一定保留，沒人就顯示「—」
   var AIDE = '學助';
-  function isAide(uid) { var c = st.pmap && st.pmap[uid]; return c === AIDE; }
+  function isAide(uid) { return !!(st.pmap && st.pmap[uid]); }
   function calGrid(m, rows, src) {
     var today = localToday(), by = {}, RL = ((src === 'sch' ? st.sch : st.adm) || {}).rooms || []; rows.forEach(function (v) { (by[v.Date] = by[v.Date] || []).push(v); });
     var first = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).getUTCDay(), days = +monthRange(m).to.slice(8, 10), cells = '';
     var nm = function (v) {
-      var who = v.SubName ? v.SubName + '（代）' : v.Name, mark = v.State === '已簽到' ? ' ✅' : /^未簽到/.test(v.State || '') ? ' ⚠️' : '', me = v.mine || v.original;
+      var who = v.SubName ? v.SubName + '(代)' : v.Name, mark = v.State === '已簽到' ? ' ✅' : /^未簽到/.test(v.State || '') ? ' ⚠️' : '', me = v.mine || v.original;
       return '<span class="cal-n' + (me ? ' cal-me' : '') + '">' + esc(who) + mark + '</span>';
     };
     for (var i = 0; i < first; i++) cells += '<div class="cal-c cal-x"></div>';
@@ -354,7 +354,7 @@ function make(K) {
     var head = '<div class="toolbar"><button class="btn ghost" data-act="delSel">🗑 刪除勾選的班</button></div>';
     if (!rows.length) return head + emptyMsg('這個月沒有排班');
     return head + '<div class="card scroll"><table class="tbl"><tr><th></th><th>日期</th><th>時段</th><th>教室</th><th>人員</th><th>狀態</th></tr>' + rows.map(function (v) {
-      return '<tr><td><input type="checkbox" class="selshift" value="' + esc(v.ShiftID) + '"></td><td>' + esc(fmtDate(v.Date)) + '</td><td>' + esc(v.Slot) + '</td><td>' + esc(v.Room) + '</td><td>' + esc(v.Name) + (v.SubName ? '<div class="meta">→ 代課：' + esc(v.SubName) + '</div>' : '') + '</td><td>' + stateChip(v) + '</td></tr>';
+      return '<tr><td><input type="checkbox" class="selshift" value="' + esc(v.ShiftID) + '"></td><td>' + esc(fmtDate(v.Date)) + '</td><td>' + esc(v.Slot) + '</td><td>' + esc(v.Room) + '</td><td>' + (v.SubName ? esc(v.SubName) + '(代)<div class="meta">原排班：' + esc(v.Name) + '</div>' : esc(v.Name)) + '</td><td>' + stateChip(v) + '</td></tr>';
     }).join('') + '</table></div>';
   }
 
@@ -363,11 +363,11 @@ function make(K) {
   function recQ() { return (st.rq || '').trim().toLowerCase(); }
   function recSummary() { var q = recQ(); return st.rec.summary.filter(function (x) { return !q || x.Name.toLowerCase().indexOf(q) >= 0; }); }
   function viewRecords() {
-    var f = st.rf, r = st.rec, staff = isStaffU();
-    var h = '<div class="toolbar"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"><button class="btn sm" data-act="recGo">查詢</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + (staff ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div>';
+    var f = st.rf, r = st.rec, staff = !!(r && r.isStaff), canRev = !!(r && r.canReview);
+    var h = '<div class="toolbar"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"><button class="btn sm" data-act="recGo">查詢</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + (staff || !r ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div>';
     if (!r) return h + emptyMsg('載入中…');
     if (!staff) h += '<div class="muted" style="margin:0 2px 8px">這裡只會顯示您自己的簽到紀錄。</div>';
-    var pend = staff ? r.rows.filter(function (x) { return x.Review === '待核可'; }) : [];
+    var pend = canRev ? r.rows.filter(function (x) { return x.Review === '待核可'; }) : [];
     if (pend.length) h += '<div class="card" style="border-color:#f0c36d"><h3 style="margin-top:0">🕓 待核可的補打卡（' + pend.length + '）</h3>' + pend.map(function (x) {
       return '<div style="padding:8px 0;border-top:1px solid #eee"><b>' + esc(x.SignerName) + '</b>　' + esc(fmtDate(x.Date)) + ' ' + esc(x.Slot) + '<div class="meta">' + (x.InMode === '補打卡' ? '補打卡：' + esc(x.InReason) : '') + (x.OutMode === '補打卡' ? ' 補簽退：' + esc(x.OutReason) : '') + '</div><div class="row" style="margin-top:6px"><button class="btn sm" data-act="review" data-id="' + esc(x.SignID) + '" data-d="核可">核可</button><button class="btn ghost sm" data-act="review" data-id="' + esc(x.SignID) + '" data-d="退回">退回</button></div></div>';
     }).join('') + '</div>';
@@ -433,7 +433,7 @@ function make(K) {
   }
 
   // ───────── 載入、動作 ─────────
-  async function loadPeople() { if (!st.people) st.people = (await Q('people')).people; st.pmap = {}; st.people.forEach(function (p) { st.pmap[p.UserID] = p.Class; }); }
+  async function loadPeople() { if (!st.people) st.people = (await Q('people')).people; st.pmap = {}; st.people.forEach(function (p) { st.pmap[p.UserID] = !!p.Aide; }); }
   async function loadSched() { var r = monthRange(st.month); var P = await Promise.all([Q('schedule', { from: r.from, to: r.to }), loadPeople(), holLoad(+st.month.slice(0, 4))]); st.sch = P[0]; }
   async function loadAdm() { var r = monthRange(st.am); var P = await Promise.all([Q('schedule', { from: r.from, to: r.to }), holLoad(+st.am.slice(0, 4))]); st.adm = P[0]; }
   async function loadRec() { st.rec = await Q('records', { from: st.rf.from, to: st.rf.to }); }
@@ -520,7 +520,7 @@ function make(K) {
       sign: async function (el) { await C('sign', { shiftId: el.dataset.id, kind: el.dataset.k }); A.refresh(); },
       makeup: function (el) {
         var out = el.dataset.k === 'out';
-        A.openModal('<h3>' + (out ? '補簽退' : '補打卡') + '</h3><p class="muted" style="margin-top:0">請寫下原因，送出後由後台管理員核可。</p><form data-submit="makeupSave"><input type="hidden" name="shiftId" value="' + esc(el.dataset.id) + '"><input type="hidden" name="kind" value="' + (out ? 'out' : 'in') + '">' +
+        A.openModal('<h3>' + (out ? '補簽退' : '補打卡') + '</h3><p class="muted" style="margin-top:0">請寫下原因，送出後由主任核准。</p><form data-submit="makeupSave"><input type="hidden" name="shiftId" value="' + esc(el.dataset.id) + '"><input type="hidden" name="kind" value="' + (out ? 'out' : 'in') + '">' +
           field('原因', 'reason', '', { type: 'textarea', req: true, max: 200, ph: '例如：忘記打卡、手機沒電…' }) + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">送出</button></div></form>', { mclose: A.closeModal });
       },
       subOpen: async function (el) {
