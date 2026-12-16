@@ -284,7 +284,7 @@ function make(K) {
   function recSummary() { var q = recQ(); return st.rec.summary.filter(function (x) { return !q || x.Name.toLowerCase().indexOf(q) >= 0; }); }
   function viewRecords() {
     var f = st.rf, r = st.rec, staff = isStaffU();
-    var h = '<div class="toolbar"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"><button class="btn sm" data-act="recGo">查詢</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + (staff ? '<button class="btn ghost sm" data-act="payroll">💰 計畫薪資</button>' : '') + '</div>';
+    var h = '<div class="toolbar"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"><button class="btn sm" data-act="recGo">查詢</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + (staff ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div>';
     if (!r) return h + emptyMsg('載入中…');
     if (!staff) h += '<div class="muted" style="margin:0 2px 8px">這裡只會顯示您自己的簽到紀錄。</div>';
     var pend = staff ? r.rows.filter(function (x) { return x.Review === '待核可'; }) : [];
@@ -473,8 +473,8 @@ function make(K) {
           rows.push(['合計', ''].concat(vac ? [tot.Days] : []).concat([tot.Hours, '', tot.Amount])); return rows;
         };
         if (!r.teachers.length && !r.aides.length) { toast('這段期間沒有已簽到的班，沒有可計算的薪資'); return; }
-        downloadXlsx(K.name + '計畫薪資_' + r.from + '_' + r.to + '.xlsx', [{ name: '教師薪資', rows: sheet(r.teachers, r.teacherTotal, '教師姓名') }, { name: '學助薪資', rows: sheet(r.aides, r.aideTotal, '學助姓名') }]);
-        toast('已匯出計畫薪資' + (r.pending ? '（另有 ' + r.pending + ' 筆補打卡還沒核可，未計入）' : '') + (!r.rates.teacher && !r.rates.aide ? '；時薪還是 0，請到「系統管理」設定時薪' : ''));
+        downloadXlsx(K.name + '計算薪資_' + r.from + '_' + r.to + '.xlsx', [{ name: '教師薪資', rows: sheet(r.teachers, r.teacherTotal, '教師姓名') }, { name: '學助薪資', rows: sheet(r.aides, r.aideTotal, '學助姓名') }]);
+        toast('已匯出計算薪資' + (r.pending ? '（另有 ' + r.pending + ' 筆補打卡還沒核可，未計入）' : '') + (!r.rates.teacher && !r.rates.aide ? '；時薪還是 0，請到「系統管理」設定時薪' : ''));
       },
       review: async function (el) { await C('review', { signId: el.dataset.id, decision: el.dataset.d }); await loadRec(); A.renderView(); },
       stuTpl: function () { download('學生名冊範本.csv', [['班級', '學生姓名', '父親姓名', '父親電話', '母親姓名', '母親電話', '其他聯絡方式', '注意事項', '備註'], ['企鵝班', '王小明', '王大明', '0912-345-678', '李美麗', '0933-222-111', '阿嬤 0955-111-222', '花生過敏，不能吃堅果類', '下課由爺爺接'], ['松鼠班', '李小華', '', '', '李美麗', '0933-222-111', '', '', '']]); },
