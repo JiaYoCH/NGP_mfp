@@ -264,7 +264,7 @@ function make(K) {
     st.ovr = { off: {}, work: {} };
     st.days.forEach(function (x) { (x.Type === '補班' ? st.ovr.work : st.ovr.off)[x.Date] = x.Note || ''; });
   }
-  function wdOf(ds) { return WD[new Date(ds + 'T00:00:00Z').getUTCDay()]; }
+  function wdName(ds) { return WD[new Date(ds + 'T00:00:00Z').getUTCDay()]; }
   function viewDayoff() {
     var rows = st.days || [], today = localToday();
     var h = '<form class="card" data-submit="daySave"><h3 style="margin-top:0">🗓 新增放假／補班</h3><p class="muted" style="margin-top:0">政府的國定假日（月曆上的紅字）本來就會自動休息。這裡可以另外設定：<b>放假</b>＝學校自己加的休息日（例如彈性放假、停班）；<b>補班</b>＝學校要上班的日子（例如週六補班，或國定假日仍要上班）。設定會蓋過政府的假日資料，排班表、點名接送、快速排班都會跟著用。</p>' +
@@ -274,7 +274,7 @@ function make(K) {
       '<div class="sectitle">已設定的放假／補班（' + rows.length + ' 天）</div>';
     if (!rows.length) return h + emptyMsg('還沒有設定。');
     return h + '<div class="card scroll"><table class="tbl"><tr><th>日期</th><th>類型</th><th>說明</th><th>設定人</th><th></th></tr>' + rows.map(function (r) {
-      return '<tr><td>' + esc(r.Date) + '（' + wdOf(r.Date) + '）</td><td>' + (r.Type === '補班' ? '<span class="badge ok">補班（上班）</span>' : '<span class="badge warn">放假</span>') + '</td><td>' + esc(r.Note || '') + '</td><td>' + esc(r.By || '') + '</td><td><button class="btn ghost sm" data-act="dayDel" data-d="' + esc(r.Date) + '">取消</button></td></tr>';
+      return '<tr><td>' + esc(r.Date) + '（' + wdName(r.Date) + '）</td><td>' + (r.Type === '補班' ? '<span class="badge ok">補班（上班）</span>' : '<span class="badge warn">放假</span>') + '</td><td>' + esc(r.Note || '') + '</td><td>' + esc(r.By || '') + '</td><td><button class="btn ghost sm" data-act="dayDel" data-d="' + esc(r.Date) + '">取消</button></td></tr>';
     }).join('') + '</table></div>';
   }
   function viewRollSet() {
