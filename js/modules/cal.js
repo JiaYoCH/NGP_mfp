@@ -45,11 +45,11 @@ function grid() {
   for (var i = 0; i < first; i++) cells += '<div class="cal-c cal-x"></div>';
   for (var d = 1; d <= days; d++) {
     var ds = m + '-' + z2(d), L = dayEvents(list, ds), wd = (first + d - 1) % 7, hi = H.info(ds), off = hi ? hi.off[ds] !== undefined : (wd === 0 || wd === 6), hn = hi ? (hi.off[ds] || '') : '', wk = hi && hi.work[ds] !== undefined;
-    var body = L.slice(0, 3).map(function (e) { return '<div class="' + chipCls(e) + '">' + (timeOf(e) ? '<i>' + esc(timeOf(e).slice(0, 5)) + '</i> ' : '') + esc(e.Title) + '</div>'; }).join('') + (L.length > 3 ? '<div class="muted" style="font-size:12px">還有 ' + (L.length - 3) + ' 項…</div>' : '');
+    var body = L.slice(0, 3).map(function (e) { return '<div class="' + chipCls(e) + '">' + (timeOf(e) ? '<i>' + esc(timeOf(e).slice(0, 5)) + '</i> ' : '') + esc(e.Title) + '</div>'; }).join('') + (L.length > 3 ? '<div class="muted" style="font-size:calc(12px*var(--fs,1))">還有 ' + (L.length - 3) + ' 項…</div>' : '');
     cells += '<div class="cal-c cal-has' + (off ? ' cal-off' : '') + (ds === t ? ' cal-today' : '') + '" data-act="cDay" data-d="' + ds + '"><div class="cal-d">' + d + (hn ? ' <span class="cal-hn">' + esc(hn) + '</span>' : '') + (wk ? ' <span class="cal-wk">補班</span>' : '') + '</div>' + body + '</div>';
   }
   return '<div class="cal-wrap"><div class="cal">' + WD.map(function (w, i) { return '<div class="cal-h' + (i === 0 || i === 6 ? ' cal-hw' : '') + '">' + w + '</div>'; }).join('') + cells + '</div></div>' +
-    '<div class="muted" style="margin:8px 2px 0;font-size:13px">' + (st.scope === 'me' ? '綠色是您的排班，藍色是班級活動，黃色是您的私人備忘。' : '') + '點日期可看詳細內容。</div>';
+    '<div class="muted" style="margin:8px 2px 0;font-size:calc(13px*var(--fs,1))">' + (st.scope === 'me' ? '綠色是您的排班，藍色是班級活動，黃色是您的私人備忘。' : '') + '點日期可看詳細內容。</div>';
 }
 function view() {
   if (!st.d) return emptyMsg('載入中…');

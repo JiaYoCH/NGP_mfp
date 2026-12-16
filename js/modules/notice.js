@@ -19,7 +19,7 @@ function timeFields(start, end) {
 function chip(t, c) { return '<span class="chip ' + (c || '') + '">' + esc(t) + '</span>'; }
 function card(n) {
   var staff = A.isStaff(), pinned = n.PinState === '已置頂', req = n.PinState === '申請置頂中';
-  var h = '<div class="card' + (pinned ? '" style="border-color:#f0c36d;background:#fffaf0' : '') + '"' + (n.unread ? ' data-unread="1" data-nid="' + esc(n.NoticeID) + '"' : '') + '><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><div style="font-weight:800;font-size:18px;flex:1;min-width:200px">' + (pinned ? '📌 ' : '') + esc(n.Title) + '</div>' + (n.unread ? '<span class="chip st-預約中 nnew">🆕 未讀</span>' : '') + (n.state === 'upcoming' ? chip('⏳ 尚未上架', 'st-預約') : n.state === 'ended' ? chip('📁 已下架', 'st-逾期') : '') +
+  var h = '<div class="card' + (pinned ? '" style="border-color:#f0c36d;background:#fffaf0' : '') + '"' + (n.unread ? ' data-unread="1" data-nid="' + esc(n.NoticeID) + '"' : '') + '><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><div style="font-weight:800;font-size:calc(18px*var(--fs,1));flex:1;min-width:200px">' + (pinned ? '📌 ' : '') + esc(n.Title) + '</div>' + (n.unread ? '<span class="chip st-預約中 nnew">🆕 未讀</span>' : '') + (n.state === 'upcoming' ? chip('⏳ 尚未上架', 'st-預約') : n.state === 'ended' ? chip('📁 已下架', 'st-逾期') : '') +
     (req && (n.mine || staff) ? chip('🕓 申請置頂中', 'st-預約') : '') + (n.PinState === '置頂被駁回' && n.mine ? chip('置頂被駁回', 'st-逾期') : '') + '</div>' +
     '<div class="meta">公告人：<b>' + esc(n.Author) + '</b> · ' + esc(fmt(n.CreatedAt)) + (n.EditedAt ? ' · 已修改 ' + esc(fmt(n.EditedAt)) : '') + '</div>' +
     (n.StartAt || n.EndAt ? '<div class="meta">🕒 上架 ' + esc(fmt(n.StartAt)) + ' → 下架 ' + esc(fmt(n.EndAt)) + '</div>' : '') +
@@ -98,7 +98,7 @@ A.registerModule({
     edit: function (el) {
       var n = find(el.dataset.id); if (!n) return;
       A.openModal('<h3>修改公告</h3><form data-submit="editSave"><input type="hidden" name="id" value="' + esc(n.NoticeID) + '">' + field('主旨', 'Title', n.Title, { req: true, max: 100 }) + field('內容', 'Body', n.Body, { type: 'textarea', req: true }) + timeFields(toInput(n.StartAt || n.CreatedAt), toInput(n.EndAt)) +
-        ((n.Files || []).length ? '<div class="f" style="margin-bottom:14px"><div style="font-size:15px;color:var(--muted);font-weight:600;margin-bottom:5px">目前的附件（勾選＝移除）</div>' + n.Files.map(function (x) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="rm" value="' + esc(x.id) + '"> 📎 ' + esc(x.name) + '（' + sizeTxt(x.size) + '）</label>'; }).join('') + '</div>' : '') + fileBox((n.Files || []).length) +
+        ((n.Files || []).length ? '<div class="f" style="margin-bottom:14px"><div style="font-size:calc(15px*var(--fs,1));color:var(--muted);font-weight:600;margin-bottom:5px">目前的附件（勾選＝移除）</div>' + n.Files.map(function (x) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="rm" value="' + esc(x.id) + '"> 📎 ' + esc(x.name) + '（' + sizeTxt(x.size) + '）</label>'; }).join('') + '</div>' : '') + fileBox((n.Files || []).length) +
         '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">儲存</button></div></form>');
     },
     dl: async function (el) { var r = await C('file', { id: el.dataset.id, fileId: el.dataset.fid }); saveBlob(r.name, r.mime, r.data); },

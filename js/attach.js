@@ -9,8 +9,8 @@ var MAX_FILES = 3, MAX_BYTES = 5 * 1024 * 1024, OK_EXT = /\.(pdf|jpe?g|png|gif|d
 function sizeTxt(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
 function fileBox(kept) { // kept = 修改時目前保留的附件數
   return '<label class="f"><span>附件（選填：最多 ' + MAX_FILES + ' 個，每個 5 MB 以內）</span><input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.docx,.xlsx,.pptx,.txt,.csv" data-kept="' + (kept || 0) + '">' +
-    '<div class="muted" style="font-size:13px;margin-top:4px;font-weight:400">可上傳：PDF、圖片（jpg、png、gif）、Word（.docx）、Excel（.xlsx）、PowerPoint（.pptx）、txt、csv。檔案存在學校的雲端硬碟，只有登入的老師能下載。</div>' +
-    '<details style="margin-top:6px;font-weight:400;font-size:14px;color:var(--text,#333)"><summary style="cursor:pointer;color:var(--brand,#238b82);font-weight:600">檔案打不開或選不到？教你存成可上傳的格式</summary>' +
+    '<div class="muted" style="font-size:calc(13px*var(--fs,1));margin-top:4px;font-weight:400">可上傳：PDF、圖片（jpg、png、gif）、Word（.docx）、Excel（.xlsx）、PowerPoint（.pptx）、txt、csv。檔案存在學校的雲端硬碟，只有登入的老師能下載。</div>' +
+    '<details style="margin-top:6px;font-weight:400;font-size:calc(14px*var(--fs,1));color:var(--text,#333)"><summary style="cursor:pointer;color:var(--brand,#238b82);font-weight:600">檔案打不開或選不到？教你存成可上傳的格式</summary>' +
     '<div style="margin-top:6px;line-height:1.7">' +
     '<b>舊版檔案（.doc、.xls、.ppt）</b>：因為可能夾帶巨集，系統不收，請用原本的軟體開啟後，「檔案 → 另存新檔」，把「存檔類型」改成：<br>' +
     '・Word：選「Word 文件 (*.docx)」<br>・Excel：選「Excel 活頁簿 (*.xlsx)」<br>・PowerPoint：選「PowerPoint 簡報 (*.pptx)」<br>' +

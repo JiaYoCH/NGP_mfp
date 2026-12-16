@@ -27,7 +27,7 @@ function stChip(it) {
 function card(it, open) {
   var pending = it.isRecipient && !it.myRead && it.Status === '進行中';
   if (st.open[it.CircID] !== undefined) open = st.open[it.CircID];
-  var h = '<details class="card" data-cid="' + esc(it.CircID) + '"' + (open ? ' open' : '') + ' style="padding:0"><summary style="cursor:pointer;padding:14px 16px;list-style:none"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-weight:800;font-size:17px;flex:1;min-width:180px">' + (pending ? '🔔 ' : '') + esc(it.Title) + '</span>' + stChip(it) + '</div>' +
+  var h = '<details class="card" data-cid="' + esc(it.CircID) + '"' + (open ? ' open' : '') + ' style="padding:0"><summary style="cursor:pointer;padding:14px 16px;list-style:none"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-weight:800;font-size:calc(17px*var(--fs,1));flex:1;min-width:180px">' + (pending ? '🔔 ' : '') + esc(it.Title) + '</span>' + stChip(it) + '</div>' +
     '<div class="meta">發起人：<b>' + esc(it.Initiator) + '</b> · ' + esc(fmt(it.CreatedAt)) + (it.Deadline ? ' · 截止 ' + esc(it.Deadline.replace(/-/g, '/')) : '') + (it.StartAt ? ' · 上架 ' + esc(fmt(it.StartAt)) + '～下架 ' + esc(fmt(it.EndAt)) : '') + ' · 已閱 ' + it.readCount + ' / ' + it.total + '</div></summary><div style="padding:0 16px 16px">';
   if (it.Body) h += '<p style="white-space:pre-wrap;margin:0 0 12px;line-height:1.6">' + esc(it.Body) + '</p>';
   h += AT.view('circ', it.CircID, it.Files, it.Initiator);
@@ -48,7 +48,7 @@ function card(it, open) {
 }
 function list(items, empty, openAll) { return items.length ? items.map(function (x) { return card(x, openAll || (x.isRecipient && !x.myRead && x.Status === '進行中')); }).join('') : emptyMsg(empty); }
 function unitCard(u) {
-  return '<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1;font-size:17px">' + esc(u.Name) + '</b>' + (u.isClass ? chip('班級', '') : chip('自訂', 'st-預約')) + '<span class="meta">' + u.members.length + ' 人</span></div>' +
+  return '<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1;font-size:calc(17px*var(--fs,1))">' + esc(u.Name) + '</b>' + (u.isClass ? chip('班級', '') : chip('自訂', 'st-預約')) + '<span class="meta">' + u.members.length + ' 人</span></div>' +
     '<div class="meta" style="margin:6px 0 10px">' + (u.members.length ? esc(u.members.map(function (m) { return m.Name; }).join('、')) : '目前沒有成員') + '</div>' +
     '<div class="row" style="gap:8px"><button class="btn ghost sm" data-act="unitEdit" data-n="' + esc(u.Name) + '">編輯額外成員</button>' + (u.isClass ? '' : '<button class="btn ghost sm" data-act="unitDel" data-n="' + esc(u.Name) + '">刪除單位</button>') + '</div></div>';
 }

@@ -131,7 +131,7 @@ function make(K) {
     if (v.InAt) info += '<span class="muted">簽到 ' + esc(hm(v.InAt)) + (v.InMode === '補打卡' ? '（補打卡）' : '') + '</span> ';
     if (K.needOut && v.OutAt) info += '<span class="muted">簽退 ' + esc(hm(v.OutAt)) + (v.OutMode === '補打卡' ? '（補簽退）' : '') + '</span>';
     if (v.tooEarly) info += '<span class="muted">還沒到簽到時間（' + esc(v.Open) + ' 起）</span>';
-    return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><b style="font-size:18px">' + esc(fmtDate(v.Date)) + '</b>' + chip(v.Slot) + (v.Room ? chip('🏫 ' + v.Room) : '') + stateChip(v) + '<span style="margin-left:auto">' + info + '</span></div>' +
+    return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><b style="font-size:calc(18px*var(--fs,1))">' + esc(fmtDate(v.Date)) + '</b>' + chip(v.Slot) + (v.Room ? chip('🏫 ' + v.Room) : '') + stateChip(v) + '<span style="margin-left:auto">' + info + '</span></div>' +
       whoLine(v) + (b ? '<div class="row" style="margin-top:10px">' + b + '</div>' : '') + '</div>';
   }
 
@@ -198,7 +198,7 @@ function make(K) {
     if (!rows.length) { l.innerHTML = emptyMsg(st.stu.length ? '找不到符合的學生' : '名冊還沒有資料，請後台管理員先匯入'); return; }
     var by = {}, cls = []; rows.forEach(function (r) { if (!by[r.Class]) { by[r.Class] = []; cls.push(r.Class); } by[r.Class].push(r); });
     l.innerHTML = cls.map(function (c) {
-      return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><b style="font-size:17px">' + esc(c) + '</b><span class="muted">　' + by[c].length + ' 位</span><div class="scroll"><table class="tbl stutbl" style="margin-top:8px"><colgroup><col style="width:17%"><col style="width:20%"><col style="width:20%"><col style="width:25%"><col style="width:18%"></colgroup><tr><th>學生</th><th>父親</th><th>母親</th><th>其他聯絡方式</th><th>備註</th></tr>' + by[c].map(function (r) {
+      return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><b style="font-size:calc(17px*var(--fs,1))">' + esc(c) + '</b><span class="muted">　' + by[c].length + ' 位</span><div class="scroll"><table class="tbl stutbl" style="margin-top:8px"><colgroup><col style="width:17%"><col style="width:20%"><col style="width:20%"><col style="width:25%"><col style="width:18%"></colgroup><tr><th>學生</th><th>父親</th><th>母親</th><th>其他聯絡方式</th><th>備註</th></tr>' + by[c].map(function (r) {
         var tel = function (p) { return p ? '<a href="tel:' + esc(p.replace(/[^0-9+]/g, '')) + '">' + esc(p) + '</a>' : ''; };
         var who = function (n, p) { return (n ? '<div><b>' + esc(n) + '</b></div>' : '') + (p ? tel(p) : (n ? '' : '<span class="muted">—</span>')); };
         var alert = r.Alert ? '<div style="margin-top:4px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;padding:4px 8px;font-weight:700">⚠️ ' + esc(r.Alert) + '</div>' : '';
@@ -266,7 +266,7 @@ function make(K) {
     }
     var people = {}; rows.forEach(function (v) { people[v.SubName || v.Name] = 1; });
     return '<div class="cal-wrap"><div class="cal">' + WD.map(function (w, i) { return '<div class="cal-h' + (i === 0 || i === 6 ? ' cal-hw' : '') + '">' + w + '</div>'; }).join('') + cells + '</div></div>' +
-      '<div class="muted" style="margin:8px 2px 0;font-size:13px">' + (holInfo(m + '-01') ? '<span class="cal-redtxt">紅色</span>是政府公告的國定假日與休息日（資料來源：行政院人事行政總處辦公日曆），「補班」是週末要上班的日子。<br>' : '<span class="cal-redtxt">⚠️ 暫時抓不到政府公告的假日資料，目前只把週六、日標成紅色；國定假日請自行留意。</span><br>') + '這個月共 ' + rows.length + ' 筆班、' + Object.keys(people).length + ' 位人員。「師」是老師，「助」是班級為「' + AIDE + '」的人；點有班的那一天可看詳細。' + (src === 'sch' ? '<b>綠色粗體</b>是您的班。' : '') + '✅ 已簽到，⚠️ 已過時間未簽到，「（代）」是代課。</div>';
+      '<div class="muted" style="margin:8px 2px 0;font-size:calc(13px*var(--fs,1))">' + (holInfo(m + '-01') ? '<span class="cal-redtxt">紅色</span>是政府公告的國定假日與休息日（資料來源：行政院人事行政總處辦公日曆），「補班」是週末要上班的日子。<br>' : '<span class="cal-redtxt">⚠️ 暫時抓不到政府公告的假日資料，目前只把週六、日標成紅色；國定假日請自行留意。</span><br>') + '這個月共 ' + rows.length + ' 筆班、' + Object.keys(people).length + ' 位人員。「師」是老師，「助」是班級為「' + AIDE + '」的人；點有班的那一天可看詳細。' + (src === 'sch' ? '<b>綠色粗體</b>是您的班。' : '') + '✅ 已簽到，⚠️ 已過時間未簽到，「（代）」是代課。</div>';
   }
   function admList() {
     if (!st.adm) return emptyMsg('載入中…');

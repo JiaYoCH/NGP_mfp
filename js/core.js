@@ -239,9 +239,15 @@ function prefetchAll() {
 }
 
 // ───────── 個人資料 ─────────
+var FS = [['1', '標準'], ['1.15', '大'], ['1.3', '特大'], ['1.5', '超大']];
+function curFs() { var v = 1.15; try { var x = parseFloat(localStorage.getItem('ngp_fs')); if (x >= 1 && x <= 1.6) v = x; } catch (e) {} return v; }
+function fsCard() {
+  var c = curFs();
+  return '<div class="card"><h3>🔠 畫面字體大小</h3><p class="muted" style="margin-top:0">只會改變這支手機（或這台電腦）的顯示，其他人不受影響。</p><div class="row" style="gap:8px;flex-wrap:wrap">' + FS.map(function (x) { return '<button type="button" class="btn' + (Math.abs(parseFloat(x[0]) - c) < 0.01 ? '' : ' ghost') + '" data-act="fsSet" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><div class="note" style="margin-top:12px">這行字就是目前的大小，看得清楚就好。</div></div>';
+}
 function viewProfile() {
   var u = S.user;
-  return '<form class="card" data-submit="saveProfile"><h3>我的資料</h3><dl class="kv" style="margin:0 0 14px"><dt>登入帳號</dt><dd>' + esc(u.LoginName) + '</dd><dt>身分</dt><dd>' + esc(ROLE[u.Role]) + '</dd></dl>' +
+  return fsCard() + '<form class="card" data-submit="saveProfile"><h3>我的資料</h3><dl class="kv" style="margin:0 0 14px"><dt>登入帳號</dt><dd>' + esc(u.LoginName) + '</dd><dt>身分</dt><dd>' + esc(ROLE[u.Role]) + '</dd></dl>' +
     '<div class="grid2">' + field('姓名', 'Name', u.Name, { req: true, max: 30 }) + classSelect('Class', u.Class, false) + field('聯絡信箱', 'Email', u.Email, { type: 'email', req: true, ac: 'email', hint: '逾期提醒與通知會寄到這個信箱' }) + field('聯絡電話（選填）', 'Phone', u.Phone, { type: 'tel', inputmode: 'tel' }) + '</div>' +
     '<button class="btn">儲存</button></form>' +
     '<form class="card" data-submit="changePw"><h3>修改密碼</h3><div class="grid2">' + field('目前的密碼', 'oldPassword', '', { type: 'password', req: true, ac: 'current-password' }) + field('新密碼', 'newPassword', '', { type: 'password', req: true, ac: 'new-password', hint: '至少 8 個字元，需包含英文字母與數字' }) + '</div><button class="btn">更新密碼</button></form>';
@@ -254,7 +260,7 @@ function viewPeople() {
     '<div class="muted" style="margin:0 2px 10px">共 ' + rows.length + ' 人</div>' + (rows.length ? rows.map(function (u) {
       var st = !u.Active ? '<span class="chip st-other">已停用</span>' : u.Paused ? '<span class="chip st-逾期">⏸ 暫停借書</span>' : (u.Role !== 9 && !u.HasPassword ? '<span class="chip st-預約中">' + (u.CodePending ? '待啟用' : '啟用碼過期') + '</span>' : '');
       var meta = [u.Class && '<span>' + esc(u.Class) + '</span>', u.Email && '<span>' + esc(u.Email) + '</span>', u.Phone && '<span>' + esc(u.Phone) + '</span>'].filter(Boolean).join('');
-      return '<div class="card"><div class="loanrow"><div class="grow"><div style="font-weight:700;font-size:18px">' + esc(u.Name) + '</div>' +
+      return '<div class="card"><div class="loanrow"><div class="grow"><div style="font-weight:700;font-size:calc(18px*var(--fs,1))">' + esc(u.Name) + '</div>' +
         '<div class="meta"><span>' + esc(ROLE[u.Role]) + '</span>' + (u.LoginName ? '<span>帳號 ' + esc(u.LoginName) + '</span>' : '') + (u.Note ? '<span>' + esc(u.Note) + '</span>' : '') + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + '</div>' + st + '</div>' +
         '<div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="editUser" data-id="' + esc(u.UserID) + '">編輯</button>' +
         (isStaff() && (isAdmin() || u.Role >= 2) && u.Role !== 9 ? '<button class="btn ghost sm" data-act="resetCode" data-id="' + esc(u.UserID) + '">' + (u.HasPassword ? '重設密碼' : '重發啟用碼') + '</button>' : '') + '</div></div>';
@@ -331,6 +337,7 @@ function renderLog(full) {
   $('#lgTbl').innerHTML = '<div class="muted" style="margin-bottom:6px">符合 ' + rows.length + ' 筆（共載入 ' + LOGD.length + ' 筆）</div>' + (rows.length ? '<table class="tbl"><tr><th>時間</th><th>操作者</th><th>動作</th><th>內容</th></tr>' + show.map(function (x) { return '<tr><td style="white-space:nowrap">' + esc(x.Time) + '</td><td>' + esc(x.Actor) + '</td><td>' + esc(x.Action) + '</td><td>' + esc(x.Detail) + '</td></tr>'; }).join('') + '</table>' : '<div class="muted">沒有符合的紀錄</div>') + (rows.length > show.length ? '<div style="text-align:center;margin-top:8px"><button class="btn ghost" data-act="logMore">再顯示 100 筆</button></div>' : '');
 }
 var actions = {
+  fsSet: function (el) { var v = parseFloat(el.dataset.v) || 1.15; try { localStorage.setItem('ngp_fs', String(v)); } catch (e) {} document.documentElement.style.setProperty('--fs', v); renderView(); toast('字體大小已更新'); },
   toActivate: renderActivate1, toLogin: function () { renderLogin(); },
   logout: async function () { try { await api('logout'); } catch (e) {} WELCOMED = false; S.token = null; S.user = null; store('tok', null); store('meSnap', null); renderLogin(); },
   newUser: function () { userForm(); },
