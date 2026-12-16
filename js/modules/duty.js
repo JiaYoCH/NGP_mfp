@@ -208,7 +208,7 @@ function make(K) {
   }
 
   // ───────── 後台：排班管理 ─────────
-  function peopleOpts(aide) { return (st.people || []).filter(function (p) { return (p.Class === AIDE) === !!aide; }).map(function (p) { return '<option value="' + esc(p.Name) + '">' + esc(p.Class || '') + '</option>'; }).join(''); }
+  function peopleOpts(aide) { return (st.people || []).map(function (p) { return '<option value="' + esc(p.Name) + '">' + esc(p.Class || '') + '</option>'; }).join(''); }
   function viewShifts() {
     var slots = K.slots.length > 1 ? field('時段', 'slot', K.slots[0], { type: 'select', options: K.slots, req: true }) : '<input type="hidden" name="slot" value="' + esc(K.slots[0]) + '">';
     var today = localToday();
@@ -223,7 +223,7 @@ function make(K) {
       slots +
       roomF +
       '<div class="f"><span>老師<em>*</em>（輸入姓名後按「加入」，可加多位）</span><div class="row"><input id="dpin" list="dl-duty" placeholder="例如：陳" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="t">加入</button></div><div id="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('t') + '</div></div>' +
-      '<div class="f"><span>學助<em>*</em>（班級為「' + AIDE + '」的人）</span><div class="row"><input id="dpin2" list="dl-aide" placeholder="例如：林" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="a">加入</button></div><div id="achips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('a') + '</div><label class="row" style="gap:6px;margin-top:6px"><input type="checkbox" name="noAide"> 這間教室沒有學助</label></div>' +
+      '<div class="f"><span>學助<em>*</em></span><div class="row"><input id="dpin2" list="dl-aide" placeholder="例如：林" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="a">加入</button></div><div id="achips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('a') + '</div><label class="row" style="gap:6px;margin-top:6px"><input type="checkbox" name="noAide"> 這間教室沒有學助</label></div>' +
       field('備註（選填）', 'note', '', { max: 100 }) + '<button class="btn">排班</button></form>' +
       '<form class="card" data-submit="shiftImport"><h3 style="margin-top:0">📋 貼上排班表</h3><p class="muted" style="margin-top:0">從 Excel 複製貼上，每行一筆：<b>' + (K.id === 'asc' ? '日期　時段　教室　姓名' : '日期　教室　姓名') + '</b>。例如 <code>' + (K.id === 'asc' ? '2026/12/14　1H　A教室　湯茱迪' : '2026/12/14　A教室　湯茱迪') + '</code>。姓名需和「人員」名單一致。有任何一行錯誤就整批不匯入。</p><label class="f"><textarea name="paste" rows="6" placeholder="貼在這裡"></textarea></label><button class="btn">匯入</button></form>' +
       '<div class="sectitle">已排的班（可勾選刪除）</div>' + admList();
@@ -419,7 +419,6 @@ function make(K) {
         var g = el.dataset.g === 'a' ? 'a' : 't', inp = $(g === 'a' ? '#dpin2' : '#dpin'), nm = inp.value.trim(); if (!nm) return;
         var hit = (st.people || []).filter(function (p) { return p.Name === nm; });
         if (!hit.length) { toast('找不到「' + nm + '」，請從清單選擇'); return; } if (hit.length > 1) { toast('有 ' + hit.length + ' 位叫「' + nm + '」，請洽管理者確認'); return; }
-        if ((hit[0].Class === AIDE) !== (g === 'a')) { toast(g === 'a' ? '「' + nm + '」不是學助，請加在「老師」' : '「' + nm + '」是學助，請加在「學助」'); return; }
         var L = g === 'a' ? st.achips : st.chips; if (!L.some(function (c) { return c.UserID === hit[0].UserID; })) L.push(hit[0]);
         inp.value = ''; $(g === 'a' ? '#achips' : '#chips').innerHTML = chipsHtml(g); inp.focus();
       },
