@@ -53,7 +53,7 @@ function toast(msg, kind) { var d = document.createElement('div'); if (kind === 
 function call(action, params) {
   busy(true);
   return api(action, params).then(function (d) { if (d && d.message) toast(d.message); return d; }, function (e) {
-    if (e.code === 'AUTH') { S.token = null; S.user = null; store('tok', null); store('meSnap', null); renderLogin(); toast(e.message, 'err'); }
+    if (e.code === 'AUTH') { leaveCurrent('登入已逾時，請重新登入'); }
     else if (e.code !== 'HOLD') toast(e.message, 'err');
     throw e;
   }).then(function (d) { busy(false); return d; }, function (e) { busy(false); throw e; });
@@ -119,6 +119,48 @@ function decodeBuf(buf) { try { return new TextDecoder('utf-8', { fatal: true })
    }); */
 function registerModule(m) { MODS[m.id] = m; }
 
+// ───────── 多帳號（共用電腦）：最多 4 位老師同時登入，上方選單切換 ─────────
+var MAX_ACCTS = 4;
+function acctList() { try { var a = JSON.parse(store('accts') || '[]'); return Array.isArray(a) ? a.filter(function (x) { return x && x.tok; }) : []; } catch (e) { return []; } }
+function acctSave(a) { store('accts', JSON.stringify(a.slice(0, MAX_ACCTS))); }
+function acctUser(x) { try { return JSON.parse(x.snap || '{}').user || {}; } catch (e) { return {}; } }
+function acctPut(tok, snap) { // 記錄／更新這位老師；同一人重複登入只留最新一筆
+  var u = null; try { u = JSON.parse(snap).user; } catch (e) {}
+  var a = acctList().filter(function (x) { return x.tok !== tok && !(u && acctUser(x).UserID === u.UserID); }); a.unshift({ tok: tok, snap: snap }); acctSave(a);
+}
+function acctDrop(tok) { acctSave(acctList().filter(function (x) { return x.tok !== tok; })); }
+function serverLogout(tok) { try { fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'logout', token: tok, params: {} }), keepalive: true }).catch(function () {}); } catch (e) {} }
+function reloadNow() { try { sessionStorage.setItem('ngp_nowel', '1'); } catch (e) {} location.reload(); }
+function switchTo(x) { store('tok', x.tok); store('meSnap', x.snap); reloadNow(); }
+// 目前這位不能再用（登出或逾時）：有其他人就切到下一位，沒有就回登入頁
+function leaveCurrent(msg) {
+  var cur = S.token; if (cur) acctDrop(cur);
+  var rest = acctList(); S.token = null; S.user = null; store('tok', null); store('meSnap', null);
+  if (rest.length) { switchTo(rest[0]); return; }
+  if (msg) store('ngp_msg', msg);
+  WELCOMED = false; location.reload();
+}
+function logoutAll(msg) { acctList().concat(S.token ? [{ tok: S.token }] : []).forEach(function (x) { serverLogout(x.tok); }); store('accts', null); store('tok', null); store('meSnap', null); if (msg) store('ngp_msg', msg); location.reload(); }
+function whoHtml() {
+  var list = acctList(), me = S.user, items = list.map(function (x) {
+    var u = acctUser(x), on = x.tok === S.token;
+    return '<button type="button" class="acct-it' + (on ? ' on' : '') + '" data-act="acctSwitch" data-tok="' + esc(x.tok) + '"><span class="ck">' + (on ? '✓' : '') + '</span><span><b>' + esc(u.Name || '') + '</b><small>' + esc([u.Class, ROLE[u.Role]].filter(Boolean).join(' · ')) + '</small></span></button>';
+  }).join('');
+  var full = list.length >= MAX_ACCTS;
+  return '<div class="who"><div class="acct"><button type="button" class="btn ghost sm acct-btn" data-act="acctMenu" aria-haspopup="true">' + esc(me.Name) + ' ▾</button>' +
+    '<div class="acct-menu" id="acctMenu" hidden><div class="acct-h">目前使用者：<b>' + esc(me.Name) + '</b>（' + esc(ROLE[me.Role]) + '）</div>' + (list.length > 1 ? '<div class="acct-s">點名字可切換使用者</div>' + items : '') +
+    (full ? '<div class="acct-s">已有 ' + MAX_ACCTS + ' 位登入，要加入新的請先登出其中一位</div>' : '<button type="button" class="acct-it" data-act="acctAdd"><span class="ck">＋</span><span><b>加入另一位老師登入</b></span></button>') +
+    (list.length > 1 ? '<button type="button" class="acct-it" data-act="logoutAll"><span class="ck">⎋</span><span><b>全部登出</b></span></button>' : '') + '</div></div>' +
+    '<button class="btn ghost sm" data-act="logout">登出</button></div>';
+}
+function idleMinutes() { var m = Number((window.APP_CONFIG || {}).IDLE_MINUTES); return m > 0 ? m : 20; }
+function idleMark() { store('ngp_act', String(Date.now())); }
+function idleCheck() {
+  if (!S.token || !S.user) return;
+  var last = Number(store('ngp_act') || 0);
+  if (last && Date.now() - last > idleMinutes() * 60000) logoutAll('已超過 ' + idleMinutes() + ' 分鐘沒有操作，為了保護資料已自動登出，請重新登入。');
+}
+
 // ───────── 登入 / 啟用 ─────────
 function brandHero() { return '<div class="hero"><div class="logo">📚</div><h1>' + esc(S.settings.SchoolName) + '</h1></div>'; }
 function renderLogin(msg) {
@@ -126,7 +168,7 @@ function renderLogin(msg) {
   $('#app').innerHTML = '<div class="wrap"><div class="login">' + brandHero() + '<form class="card" data-submit="login" autocomplete="on">' +
     (msg ? '<div class="note bad" style="margin-bottom:12px">' + esc(msg) + '</div>' : '') +
     field('帳號', 'loginName', '', { req: true, ac: 'username', max: 20 }) + field('密碼', 'password', '', { type: 'password', req: true, ac: 'current-password' }) +
-    '<button class="btn" style="width:100%">登入</button>' +
+    '<button class="btn" style="width:100%">登入</button>' + (S.adding ? '<p style="text-align:center;margin:12px 0 0"><button type="button" class="btn ghost" data-act="acctCancel">取消，回到原本的使用者</button></p>' : '') +
     '<p style="text-align:center;margin:14px 0 0"><button type="button" class="btn link" data-act="toActivate">第一次使用或忘記密碼？用「啟用碼」設定</button></p></form></div></div>';
 }
 function renderActivate1() {
@@ -161,7 +203,7 @@ function renderShell() {
     }).join('') + '</div></nav>';
   }
   $('#app').innerHTML = '<header class="top"><div class="wrap"><div class="brand" data-nav="home"><div class="logo">📚</div><span class="t">' + esc(S.settings.SchoolName) + '</span></div>' +
-    '<div class="who"><span><b>' + esc(S.user.Name) + '</b> · ' + esc(ROLE[S.user.Role]) + '</span><button class="btn ghost sm" data-act="logout">登出</button></div></div></header>' +
+    whoHtml() + '</div></header>' +
     '<nav class="tabs"><div class="wrap">' + nav.map(nb).join('') + '</div></nav>' + sub + '<main><div class="wrap" id="view"></div></main>';
 }
 function viewHome() {
@@ -224,7 +266,7 @@ function showWelcome() {
   }).catch(function () {});
 }
 async function enter(data) {
-  S.token = data.token || S.token; S.user = data.user; S.settings = data.settings; S.modules = data.modules || []; store('tok', S.token); saveSnap();
+  S.token = data.token || S.token; S.user = data.user; S.settings = data.settings; S.modules = data.modules || []; store('tok', S.token); saveSnap(); idleMark();
   await go('home'); showWelcome(); setTimeout(prefetchAll, 1500);
 }
 // 進首頁後趁空檔先把各功能最常看的資料抓進快取，點進去就不用等
@@ -340,7 +382,12 @@ function renderLog(full) {
 var actions = {
   fsSet: function (el) { var v = parseFloat(el.dataset.v) || 1.15; try { localStorage.setItem('ngp_fs', String(v)); } catch (e) {} document.documentElement.style.setProperty('--fs', v); renderView(); toast('字體大小已更新'); },
   toActivate: renderActivate1, toLogin: function () { renderLogin(); },
-  logout: async function () { try { await api('logout'); } catch (e) {} WELCOMED = false; S.token = null; S.user = null; store('tok', null); store('meSnap', null); renderLogin(); },
+  acctCancel: function () { S.adding = false; reloadNow(); },
+  acctMenu: function () { var m = $('#acctMenu'); if (m) m.hidden = !m.hidden; },
+  acctSwitch: function (el) { var x = acctList().filter(function (a) { return a.tok === el.dataset.tok; })[0]; if (x && x.tok !== S.token) switchTo(x); else { var m = $('#acctMenu'); if (m) m.hidden = true; } },
+  acctAdd: function () { S.adding = true; renderLogin(); },
+  logoutAll: function () { logoutAll(); },
+  logout: async function () { var t = S.token; if (t) serverLogout(t); leaveCurrent(); },
   newUser: function () { userForm(); },
   editUser: function (el) { userForm(S.users.filter(function (u) { return u.UserID === el.dataset.id; })[0]); },
   resetCode: async function (el) {
@@ -360,7 +407,11 @@ var actions = {
   }
 };
 var submits = {
-  login: async function (f) { var d = formData(f); await enter(await call('login', { loginName: d.loginName, password: d.password })); },
+  login: async function (f) {
+    var d = formData(f), r = await call('login', { loginName: d.loginName, password: d.password });
+    if (S.adding) { var j = JSON.stringify({ user: r.user, settings: r.settings, modules: r.modules || [] }); acctPut(r.token, j); store('tok', r.token); store('meSnap', j); reloadNow(); return; }
+    await enter(r);
+  },
   checkCode: async function (f) { var d = formData(f); renderActivate2(await call('checkCode', { code: d.code }), d.code); },
   activate: async function (f) { var r = await call('activate', formData(f)); toast('帳號已設定完成，歡迎使用！'); await enter(r); },
   saveProfile: async function (f) { var r = await call('updateProfile', formData(f)); S.user = r.user; renderShell(); renderView(); },
@@ -408,30 +459,36 @@ window.App = { S: S, $: $, esc: esc, api: api, call: call, ask: ask, toast: toas
   emptyMsg: emptyMsg, parseCSV: parseCSV, decodeBuf: decodeBuf, registerModule: registerModule, go: go, refresh: refresh, renderView: renderView, isStaff: isStaff, isAdmin: isAdmin, ROLE: ROLE, store: store, showCode: showCode };
 // 為了開頁面時不用等後台：把上次的「身分、設定、功能清單」存在這台電腦，下次先用它畫出首頁，同時在背景向後台確認。
 // （只存姓名、身分、功能清單，不含密碼。後台仍會逐項檢查權限，這份只用來先顯示畫面。）
-function saveSnap() { store('meSnap', JSON.stringify({ user: S.user, settings: S.settings, modules: S.modules })); }
+function saveSnap() { var j = JSON.stringify({ user: S.user, settings: S.settings, modules: S.modules }); store('meSnap', j); if (S.token) acctPut(S.token, j); }
 // 先「敲一下」後台把它叫醒（Apps Script 閒置後第一次要等幾秒），打開頁面時、以及停留在頁面時每 4 分鐘一次
 function pingApi() { try { if (CFG.API_URL && !document.hidden) fetch(CFG.API_URL + '?ping=1', { mode: 'no-cors' }).catch(function () {}); } catch (e) {} }
 setInterval(pingApi, 240000); document.addEventListener('visibilitychange', function () { if (!document.hidden) pingApi(); });
+document.addEventListener('click', function (e) { var m = $('#acctMenu'); if (m && !m.hidden && !e.target.closest('.acct')) m.hidden = true; });
+var _lastMark = 0; ['click', 'keydown', 'touchstart', 'scroll', 'mousemove'].forEach(function (ev) { document.addEventListener(ev, function () { var n = Date.now(); if (n - _lastMark > 5000) { _lastMark = n; idleMark(); } }, { passive: true, capture: true }); });
+setInterval(idleCheck, 30000); document.addEventListener('visibilitychange', function () { if (!document.hidden) idleCheck(); });
 window.addEventListener('load', async function () {
   pingApi();
   var tok = store('tok'), snap = null;
+  if (tok) { var la = Number(store('ngp_act') || 0); if (la && Date.now() - la > idleMinutes() * 60000) { logoutAll('已超過 ' + idleMinutes() + ' 分鐘沒有操作，為了保護資料已自動登出，請重新登入。'); return; } }
   if (tok) { try { snap = JSON.parse(store('meSnap') || 'null'); } catch (e) { snap = null; } }
   if (tok && snap && snap.user && snap.settings) {
     S.token = tok; S.user = snap.user; S.settings = snap.settings; S.modules = snap.modules || [];
-    go('home'); showWelcome(); // 先顯示
+    var nw = false; try { nw = sessionStorage.getItem('ngp_nowel') === '1'; sessionStorage.removeItem('ngp_nowel'); } catch (e) {}
+    go('home'); if (nw) WELCOMED = true; else showWelcome(); // 先顯示（切換使用者時不再跳歡迎視窗）
+    idleMark();
     try {
       var d0 = await api('me'); S.user = d0.user; S.settings = d0.settings; S.modules = d0.modules || []; saveSnap();
       if (S.view === 'home') { renderShell(); renderView(); }
     } catch (e) {
-      if (e.code === 'AUTH' || e.code === 'DENY') { S.token = null; S.user = null; store('tok', null); store('meSnap', null); renderLogin(); toast('登入已逾時，請重新登入', 'err'); }
+      if (e.code === 'AUTH' || e.code === 'DENY') { leaveCurrent('登入已逾時，請重新登入'); }
     }
     return;
   }
   if (tok) {
     S.token = tok;
     try { var d = await api('me'); S.user = d.user; S.settings = d.settings; S.modules = d.modules || []; saveSnap(); await go('home'); showWelcome(); return; }
-    catch (e) { S.token = null; store('tok', null); }
+    catch (e) { if (acctList().length) { leaveCurrent(); return; } S.token = null; store('tok', null); }
   }
-  renderLogin();
+  renderLogin(store('ngp_msg') || ''); store('ngp_msg', null);
 });
 })();
