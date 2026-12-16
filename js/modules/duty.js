@@ -442,10 +442,9 @@ function make(K) {
   A.registerModule({
     id: K.id,
     tabs: function (user) {
-      var t = [{ id: 'today', label: '✍️ 今日簽到' }, { id: 'roll', label: '🧒 點名接送' }, { id: 'sched', label: '📅 排班表' }, { id: 'stu', label: '👨‍🎓 學生連絡資訊' }];
-      if (user.Role <= 1) t.push({ id: 'shifts', label: '📝 排班管理' });
-      t.push({ id: 'records', label: '📊 簽到紀錄' });
-      if (user.Role <= 1) t.push({ id: 'stuadmin', label: '🗂 學生名冊' }, { id: 'rollset', label: '🧒 點名名單' });
+      // 順序：老師都能用的在前，後台管理員才有的接在後面
+      var t = [{ id: 'today', label: '✍️ 今日簽到' }, { id: 'roll', label: '🧒 點名接送' }, { id: 'sched', label: '📅 排班表' }, { id: 'stu', label: '👨‍🎓 學生連絡資訊' }, { id: 'records', label: '📊 簽到紀錄' }];
+      if (user.Role <= 1) t.push({ id: 'shifts', label: '📝 排班管理' }, { id: 'stuadmin', label: '🗂 學生名冊' }, { id: 'rollset', label: '🧒 點名名單' });
       return t;
     },
     load: async function (tab) {
