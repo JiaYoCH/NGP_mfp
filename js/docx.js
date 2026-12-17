@@ -57,5 +57,33 @@ function downloadCodes(people, school, name) {
   var a = document.createElement('a'); a.href = URL.createObjectURL(codesDocx(people, school)); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-root.NGPDocx = { codesDocx: codesDocx, downloadCodes: downloadCodes };
+
+// ───── 簽到確認表：每人一頁，表尾有教師簽名與主任核章 ─────
+// groups: [{ name, rows: [[日期, 時段, 教室, 簽到, 簽退?, 備註]], total: '共 N 次、X 小時' }]；o: { school, title, period, needOut }
+var TB = '<w:tcBorders><w:top w:val="single" w:sz="4" w:color="808080"/><w:left w:val="single" w:sz="4" w:color="808080"/><w:bottom w:val="single" w:sz="4" w:color="808080"/><w:right w:val="single" w:sz="4" w:color="808080"/></w:tcBorders>';
+function cell(t, w, o) { o = o || {}; return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + TB + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') + '<w:vAlign w:val="center"/></w:tcPr>' + para(run(t, { sz: o.sz || 20, b: o.b }), { jc: o.jc || 'center', before: 40, after: 40, line: 260 }) + '</w:tc>'; }
+function confirmDocx(groups, o) {
+  o = o || {}; var cols = o.needOut ? [1500, 800, 1500, 1200, 1200, 3200] : [1700, 900, 1800, 1400, 3500], heads = o.needOut ? ['日期', '時段', '教室', '簽到', '簽退', '備註'] : ['日期', '時段', '教室', '簽到', '備註'];
+  var W = cols.reduce(function (a, b) { return a + b; }, 0), body = '';
+  groups.forEach(function (g, gi) {
+    body += (gi ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : '') +
+      para(run(o.school || '', { sz: 22, color: '6B7280' }), { after: 40 }) +
+      para(run((o.title || '簽到確認表'), { b: true, sz: 34 }), { after: 60 }) +
+      para(run('姓名：', { color: '6B7280' }) + run(g.name, { b: true, sz: 26 }) + run('　　期間：' + (o.period || ''), { color: '374151' }), { after: 120 });
+    var t = '<w:tbl><w:tblPr><w:tblW w:w="' + W + '" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' + cols.map(function (c) { return '<w:gridCol w:w="' + c + '"/>'; }).join('') + '</w:tblGrid>';
+    t += '<w:tr><w:trPr><w:tblHeader/></w:trPr>' + heads.map(function (h, i) { return cell(h, cols[i], { b: true, fill: 'E5F3F0' }); }).join('') + '</w:tr>';
+    g.rows.forEach(function (r) { t += '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + r.map(function (v, i) { return cell(v, cols[i], { jc: i === r.length - 1 ? 'left' : 'center' }); }).join('') + '</w:tr>'; });
+    t += '</w:tbl>';
+    body += t + para(run(g.total, { b: true, sz: 22 }), { before: 160, after: 120 }) +
+      para(run('以上簽到紀錄經本人核對無誤。', { sz: 20, color: '374151' }), { after: 360 }) +
+      para(run('教師簽名：＿＿＿＿＿＿＿＿＿＿　　日期：＿＿＿＿年＿＿月＿＿日', { sz: 22 }), { after: 360 }) +
+      para(run('主任核章：＿＿＿＿＿＿＿＿＿＿', { sz: 22 }), {});
+  });
+  var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + body + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+  var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+  return zipStore([{ name: '[Content_Types].xml', data: ct }, { name: '_rels/.rels', data: rels }, { name: 'word/document.xml', data: doc }], 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+}
+function downloadConfirm(groups, o, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(confirmDocx(groups, o)); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+root.NGPDocx = { codesDocx: codesDocx, downloadCodes: downloadCodes, confirmDocx: confirmDocx, downloadConfirm: downloadConfirm };
 })(typeof window !== 'undefined' ? window : globalThis);

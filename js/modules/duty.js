@@ -406,7 +406,7 @@ function make(K) {
   function recSummary() { var q = recQ(); return st.rec.summary.filter(function (x) { return !q || x.Name.toLowerCase().indexOf(q) >= 0; }); }
   function viewRecords() {
     var f = st.rf, r = st.rec, staff = !!(r && r.isStaff), canRev = !!(r && r.canReview);
-    var h = '<div class="rectool"><div class="rt-d"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"></div><div class="rt-b"><button class="btn sm" data-act="recGo">查詢</button><button class="btn ghost sm" data-act="recMonth" data-n="0">本月</button><button class="btn ghost sm" data-act="recMonth" data-n="-1">上個月</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + ((r && r.canPayroll) ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div></div>';
+    var h = '<div class="rectool"><div class="rt-d"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"></div><div class="rt-b"><button class="btn sm" data-act="recGo">查詢</button><button class="btn ghost sm" data-act="recMonth" data-n="0">本月</button><button class="btn ghost sm" data-act="recMonth" data-n="-1">上個月</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + (staff ? '<button class="btn ghost sm" data-act="recConfirm">📝 簽到確認表（Word）</button>' : '') + ((r && r.canPayroll) ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div></div>';
     if (!r) return h + emptyMsg('載入中…');
     if (!staff) h += '<div class="muted" style="margin:0 2px 8px">這裡只會顯示您自己的簽到紀錄。</div>';
     var pend = canRev ? r.rows.filter(function (x) { return x.Review === '待核可'; }) : [];
@@ -632,6 +632,28 @@ function make(K) {
         var sh = ['人員', '應簽到', '已簽到', '補打卡', '未簽到'].concat(K.id === 'vac' ? ['晚到'] : []);
         var sum = [sh].concat(recSummary().map(function (s) { return [s.Name, s.total, s.signed, s.makeup, s.missed].concat(K.id === 'vac' ? [s.late] : []); }));
         downloadXlsx(K.name + '簽到紀錄_' + st.rec.from + '_' + st.rec.to + '.xlsx', [{ name: '明細', rows: detail }, { name: '統計', rows: sum }]);
+      },
+      recConfirm: function () {
+        if (!st.rec || !window.NGPDocx) return;
+        var by = {}, order = [], pend = 0, hrs = /^(\d+(?:\.\d+)?)H$/;
+        recFiltered().forEach(function (x) {
+          if (!x.InAt) return; if (x.Review === '待核可') { pend++; return; }
+          var n = x.SignerName || x.Name; if (!by[n]) { by[n] = []; order.push(n); } by[n].push(x);
+        });
+        order.sort(function (a, b) { return a.localeCompare(b, 'zh-Hant'); });
+        if (!order.length) { toast('這個區間沒有可列入的簽到紀錄'); return; }
+        var groups = order.map(function (n) {
+          var L = by[n].sort(function (a, b) { return (a.Date + a.Slot).localeCompare(b.Date + b.Slot); }), h = 0, ok = true;
+          var rows = L.map(function (x) {
+            var note = [x.SubName ? '代課（替 ' + x.Name + '）' : '', x.InMode === '補打卡' ? '補打卡：' + x.InReason : '', x.Late ? '晚到' : '', x.OutMode === '補打卡' ? '補簽退：' + x.OutReason : ''].filter(Boolean).join('；');
+            var m = hrs.exec(x.Slot); if (m) h += Number(m[1]); else ok = false;
+            return [x.Date.replace(/-/g, '/'), x.Slot, x.Room, hm(x.InAt)].concat(K.needOut ? [hm(x.OutAt) || ''] : []).concat([note]);
+          });
+          return { name: n, rows: rows, total: '共 ' + L.length + ' 次' + (K.needOut || !ok ? '' : '，' + h + ' 小時') };
+        });
+        var f = st.rec.from.replace(/-/g, '/'), t = st.rec.to.replace(/-/g, '/');
+        window.NGPDocx.downloadConfirm(groups, { school: (A.S.settings && A.S.settings.SchoolName) || '', title: K.name.replace(/簽到$/, '') + '簽到確認表', period: f + ' ～ ' + t, needOut: !!K.needOut }, K.name.replace(/簽到$/, '') + '簽到確認表_' + st.rec.from + '_' + st.rec.to + '.docx');
+        toast('已下載 ' + order.length + ' 人的確認表' + (pend ? '（另有 ' + pend + ' 筆補打卡待核可，未列入）' : ''));
       },
       recCsv: function () {
         if (!st.rec) return;
