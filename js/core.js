@@ -323,7 +323,7 @@ function viewPeople() {
       return '<div class="card"><div class="loanrow"><div class="grow"><div style="font-weight:700;font-size:calc(18px*var(--fs,1))">' + esc(u.Name) + (u.Role !== 9 ? '<span class="pres ' + (u.Online ? 'on' : 'off') + '"><i></i>' + (u.Online ? '線上' : '離線') + '</span>' : '') + '</div>' +
         '<div class="meta"><span>' + esc(ROLE[u.Role]) + '</span>' + (u.Title ? '<span>職稱 ' + esc(u.Title) + '</span>' : '') + (u.Nick ? '<span>暱稱 ' + esc(u.Nick) + '</span>' : '') + (u.LoginName ? '<span>帳號 ' + esc(u.LoginName) + '</span>' : '') + (u.Note ? '<span>' + esc(u.Note) + '</span>' : '') + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + '</div>' + st + '</div>' +
         '<div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="editUser" data-id="' + esc(u.UserID) + '">編輯</button>' +
-        (isStaff() && (isAdmin() || u.Role >= 2) && u.Role !== 9 ? '<button class="btn ghost sm" data-act="resetCode" data-id="' + esc(u.UserID) + '">' + (u.HasPassword ? '重設密碼' : '重發啟用碼') + '</button>' : '') + '</div></div>';
+        (isStaff() && (isAdmin() || u.Role >= 2) && u.Role !== 9 ? '<button class="btn ghost sm" data-act="resetCode" data-id="' + esc(u.UserID) + '">' + (u.HasPassword ? '重設密碼' : '重發啟用碼') + '</button>' : '') + (isAdmin() && u.Role !== 0 && u.UserID !== S.user.UserID ? '<button class="btn ghost sm" style="color:#b3261e" data-act="delUser" data-id="' + esc(u.UserID) + '">🗑 刪除帳號</button>' : '') + '</div></div>';
     }).join('') : emptyMsg('找不到符合的人員'));
 }
 function userForm(u) {
@@ -417,6 +417,11 @@ var actions = {
     var u = S.users.filter(function (x) { return x.UserID === el.dataset.id; })[0];
     if (!await ask('要為「' + u.Name + '」產生新的啟用碼嗎？' + (u.HasPassword ? '對方目前的密碼會立刻失效，需用新啟用碼重新設定。' : ''), '產生啟用碼')) return;
     var r = await call('resetCode', { userId: u.UserID }); showCode(u.Name, r.code, '新的啟用碼'); refresh();
+  },
+  delUser: async function (el) {
+    var u = S.users.filter(function (x) { return x.UserID === el.dataset.id; })[0], p = await call('deleteUser', { userId: u.UserID });
+    if (!await ask('確定要永久刪除「' + u.Name + '」的帳號嗎？\n\n' + (p.futureShifts ? '今天起的排班 ' + p.futureShifts + ' 筆會一併移除。\n' : '') + '過去的借閱、簽到、傳閱紀錄會保留，但名字會顯示為「已刪除」。\n刪除後無法復原；如果只是暫時不用，建議改用「停用」。', '永久刪除')) return;
+    var r = await call('deleteUser', { userId: u.UserID, apply: true }); toast(r.message); refresh();
   },
   mclose: closeModal,
   testMail: function () { call('testMail'); },
