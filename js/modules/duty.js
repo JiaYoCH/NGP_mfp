@@ -345,7 +345,8 @@ function make(K) {
       '<div class="f"><span>老師<em>*</em>（輸入姓名後按「加入」，可加多位）</span><div class="row"><input id="dpin" list="dl-duty" placeholder="例如：陳" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="t">加入</button></div><div id="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('t') + '</div></div>' +
       '<div class="f"><span>學助<em>*</em></span><div class="row"><input id="dpin2" list="dl-aide" placeholder="例如：陳" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="a">加入</button></div><div id="achips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('a') + '</div><label class="row" style="gap:6px;margin-top:6px"><input type="checkbox" name="noAide"> 這間教室沒有學助</label></div>' +
       field('備註（選填）', 'note', '', { max: 100 }) + '<button class="btn">排班</button></form>' +
-      '<form class="card" data-submit="shiftImport"><h3 style="margin-top:0">📋 貼上排班表</h3><p class="muted" style="margin-top:0">從 Excel 複製貼上，每行一筆：<b>' + (K.id === 'asc' ? '日期　時段　教室　姓名　職稱' : '日期　教室　姓名　職稱') + '</b>。例如 <code>' + (K.id === 'asc' ? '2026/12/14　1H　A教室　湯茱迪　教師' : '2026/12/14　A教室　湯茱迪　教師') + '</code>。職稱填<b>教師</b>或<b>學助</b>（可以不填；有填的話，會和「人員」名單裡的職稱核對，對不上就不匯入，避免把學助排成老師）。姓名需和「人員」名單一致。有任何一行錯誤就整批不匯入。</p><label class="f"><textarea name="paste" rows="6" placeholder="貼在這裡"></textarea></label><button class="btn">匯入</button></form>' +
+      '<form class="card" data-submit="shiftImport"><h3 style="margin-top:0">📋 貼上排班表</h3><p class="muted" style="margin-top:0">從 Excel 複製貼上，每行一筆：<b>' + (K.id === 'asc' ? '日期　時段　教室　姓名　職稱' : '日期　教室　姓名　職稱') + '</b>。例如 <code>' + (K.id === 'asc' ? '2026/12/14　1H　A教室　湯茱迪　教師' : '2026/12/14　A教室　湯茱迪　教師') + '</code>。職稱填<b>教師</b>或<b>學助</b>（可以不填；有填的話，會和「人員」名單裡的職稱核對，對不上就不匯入，避免把學助排成老師）。姓名若還沒有帳號，會先登記成「姓名(未綁)」，帳號建好再到下方按「綁定帳號」；日期、時段、教室有錯的那一行，會整批不匯入。</p><label class="f"><textarea name="paste" rows="6" placeholder="貼在這裡"></textarea></label><button class="btn">匯入</button></form>' +
+      '<div class="card"><h3 style="margin-top:0">🔗 綁定帳號</h3><p class="muted" style="margin-top:0">貼上排班時，還沒有帳號的人會先登記成「姓名(未綁)」，這種班不能簽到、不算薪資。老師的帳號建好後，按這裡就會依<b>帳號姓名（全名完全相同）</b>綁定，綁定前會先預覽。</p><button type="button" class="btn" data-act="bindOpen">🔗 檢查並綁定</button></div>' +
       '<div class="sectitle">已排的班（可勾選刪除）</div>' + admList();
     return h;
   }
@@ -559,6 +560,13 @@ function make(K) {
         toast('已匯出 ' + r.rows.length + ' 筆');
       },
       dayDel: async function (el) { await C('dayDelete', { dates: [el.dataset.d] }); await loadDays(); A.renderView(); },
+      bindOpen: async function () {
+        var r = await C('shiftBind', {});
+        if (!r.items.length) { toast('目前沒有「(未綁)」的排班，不需要綁定'); return; }
+        var lab = { ok: '✅ 可綁定', many: '⚠️ 有多位同名，無法自動綁定', none: '⏳ 還沒有這個帳號' };
+        var rows = r.items.map(function (x) { return '<tr><td>' + (x.Status === 'ok' ? '<input type="checkbox" name="bn" value="' + esc(x.Name) + '" checked>' : '') + '</td><td>' + esc(x.Name) + '</td><td>' + x.Count + ' 筆</td><td>' + lab[x.Status] + (x.Login ? '（帳號 ' + esc(x.Login) + '）' : '') + '</td></tr>'; }).join('');
+        A.openModal('<h3>綁定帳號預覽</h3><p class="muted" style="margin-top:0">共 ' + r.total + ' 筆「(未綁)」排班，現在可綁定 ' + r.canBind + ' 筆。只會綁定打勾的姓名；對不到帳號的會保留，下次再綁。</p><form data-submit="bindGo"><table class="tbl"><tr><th></th><th>姓名</th><th>排班</th><th>結果</th></tr>' + rows + '</table><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn ghost" data-act="mclose">取消</button>' + (r.canBind ? '<button class="btn">確定綁定</button>' : '') + '</div></form>', { mclose: A.closeModal });
+      },
       rsClear: async function () {
         A.openModal('<h3>學期結算：清除點名與接送紀錄</h3><p style="margin:0 0 10px">會清除「' + esc(K.name) + '」所有日期的點名與接送紀錄，<b>「常客」次數也會歸零</b>，無法復原。學生名單和學生名冊不受影響。</p><div class="note" style="margin-bottom:12px">請先按「匯出 CSV」把紀錄存起來。</div><form data-submit="rsClearGo">' + field('請輸入「清除」兩個字確認', 'confirm', '', { req: true, max: 4 }) + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">確定清除</button></div></form>', { mclose: A.closeModal });
       },
@@ -666,6 +674,11 @@ function make(K) {
         if (!holOk) toast('抓不到國定假日資料，這次沒有自動略過國定假日，請再檢查排班表');
         await C('shiftAdd', { skipDates: skipDates, workDates: workDates, from: d.from, to: d.to, slot: d.slot, weekdays: wd, room: d.room, teacherIds: st.chips.map(function (c) { return c.UserID; }), aideIds: st.achips.map(function (c) { return c.UserID; }), noAide: noAide, note: d.note });
         st.chips = []; st.achips = []; await loadAdm(); A.renderView();
+      },
+      bindGo: async function (f) {
+        var names = Array.prototype.map.call(f.querySelectorAll('input[name=bn]:checked'), function (c) { return c.value; });
+        if (!names.length) { toast('請至少勾選一個姓名'); return; }
+        var r = await C('shiftBind', { apply: true, names: names }); A.closeModal(); toast(r.message); await loadAdm(); A.renderView();
       },
       shiftImport: async function (f) {
         var rows = String(f.paste.value).split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
