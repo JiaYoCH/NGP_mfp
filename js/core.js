@@ -16,15 +16,16 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
 var isStaff = function () { return S.user && S.user.Role <= 1; }, isAdmin = function () { return S.user && S.user.Role === 0; };
 // 功能權限：Can 由後端算好（創建者全部、後台管理員一般功能、老師看被開放的＋職稱附帶的）
-var PERM_DEFS = [['shifts', '排班管理（快速排班、貼上排班、刪除、指定代課）'], ['roster', '點名名單設定、學生名冊維護'], ['holidays', '放假／補班設定（僅限創建者、主任）', 0, 1], ['calendar', '行事曆：新增、修改全體與各班活動'], ['records', '簽到紀錄：看全部老師、統計', 1], ['payroll', '薪資計算', 1], ['review', '補打卡核准', 1]];
+var PERM_DEFS = [['shifts', '排班管理（快速排班、貼上排班、刪除、指定代課）'], ['roster', '點名名單設定、學生名冊維護'], ['holidays', '放假／補班設定', 0, 1], ['calendar', '行事曆：新增、修改全體與各班活動'], ['records', '簽到紀錄：看全部老師、統計', 1], ['payroll', '薪資計算', 1], ['review', '補打卡核准', 1]];
+function canGrantU() { return !!S.user && (S.user.Role === 0 || (S.user.Role === 1 && S.user.Title === '主任')); } // 能勾選授權的人：創建者、主任
 function can(k) { return !!(S.user && S.user.Can && S.user.Can.indexOf(k) >= 0); }
 function permBox(u) {
-  var admin = isAdmin(), own = u.Perms || [], tp = u.TitlePerms || [], h = '';
+  var own = u.Perms || [], tp = u.TitlePerms || [], h = '';
   PERM_DEFS.forEach(function (d) {
-    var imp = tp.indexOf(d[0]) >= 0 || (!d[2] && !d[3] && u.Role === 1), on = imp || own.indexOf(d[0]) >= 0, lock = imp || !!d[2] || !!d[3];
-    h += '<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:normal"><input type="checkbox" name="Perm_' + d[0] + '" ' + (on ? 'checked ' : '') + (lock ? 'disabled ' : '') + 'style="margin-top:4px"><span>' + esc(d[1]) + (d[2] ? ' <b style="color:#b3261e">（敏感）</b>' : '') + (imp ? ' <span class="muted">— ' + (tp.indexOf(d[0]) >= 0 ? '職稱自動附帶' : (d[2] || d[3]) ? (d[3] ? '僅限創建者、主任' : '僅限創建者、主任、加置人員') : '後台管理員預設有') + '</span>' : '') + '</span></label>';
+    var imp = tp.indexOf(d[0]) >= 0 || (!d[2] && !d[3] && u.Role === 1), on = imp || own.indexOf(d[0]) >= 0, lock = imp;
+    h += '<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:normal"><input type="checkbox" name="Perm_' + d[0] + '" ' + (on ? 'checked ' : '') + (lock ? 'disabled ' : '') + 'style="margin-top:4px"><span>' + esc(d[1]) + (d[2] ? ' <b style="color:#b3261e">（敏感）</b>' : '') + (imp ? ' <span class="muted">— ' + (tp.indexOf(d[0]) >= 0 ? '職稱自動附帶' : '後台管理員預設有') + '</span>' : '') + '</span></label>';
   });
-  return '<div style="margin:6px 0 12px"><div style="font-weight:600;margin-bottom:4px">額外權限</div><div class="muted" style="margin-bottom:4px">勾選後，這位同仁就能使用該功能。' + '標示「敏感」的項目只有創建者、主任、加置人員能用，無法另外勾選開放。' + '</div>' + h + '</div>';
+  return '<div style="margin:6px 0 12px"><div style="font-weight:600;margin-bottom:4px">額外權限</div><div class="muted" style="margin-bottom:4px">勾選後，這位同仁就能使用該功能。' + '標示「敏感」的項目涉及個人資料與薪資，請只開放給需要的人。職稱是主任、加置人員的同仁會自動附帶部分權限。' + '</div>' + h + '</div>';
 }
 
 // ───────── 與後端溝通 ─────────
@@ -336,7 +337,7 @@ function userForm(u) {
   var info = isNew ? '<div class="note" style="margin-bottom:12px">建立「使用者」後會產生啟用碼，請交給本人自行設定帳號密碼；「無帳號借閱人」（家長、小朋友）由後台代為登記，不需要啟用碼。</div>' : '';
   openModal('<h3>' + (isNew ? '新增人員' : '編輯 ' + esc(u.Name)) + '</h3>' + info + '<form data-submit="saveUser"><input type="hidden" name="UserID" value="' + esc(u.UserID || '') + '">' + roleSel +
     '<div class="grid2">' + field('姓名', 'Name', u.Name || '', { req: true, max: 30 }) + classSelect('Class', u.Class, false) + field('聯絡信箱', 'Email', u.Email || '', { type: 'email' }) + field('聯絡電話', 'Phone', u.Phone || '', { type: 'tel' }) + '</div>' + field('備註', 'Note', u.Note || '') + titleSel +
-    (u.Role !== 9 && !(u.UserID === S.user.UserID) ? permBox(u) : '') +
+    (u.Role !== 9 && !(u.UserID === S.user.UserID) && canGrantU() ? permBox(u) : '') +
     ((admin || u.Role >= 2) && !isNew && u.UserID !== S.user.UserID ? field('狀態', 'Status', u.Status || '啟用中', { type: 'select', options: ['啟用中', '暫停借書', '停用'] }) + '<div class="muted" style="margin:-6px 0 12px">暫停借書：可以登入、查看、歸還已借的書，但不能再借書、預約或續借，改回「啟用中」即恢復。停用：完全不能登入。</div>' : '') +
     '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">' + (isNew ? '建立' : '儲存') + '</button></div></form>', { mclose: closeModal });
 }
