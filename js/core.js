@@ -21,10 +21,10 @@ function can(k) { return !!(S.user && S.user.Can && S.user.Can.indexOf(k) >= 0);
 function permBox(u) {
   var admin = isAdmin(), own = u.Perms || [], tp = u.TitlePerms || [], h = '';
   PERM_DEFS.forEach(function (d) {
-    var imp = tp.indexOf(d[0]) >= 0 || (!d[2] && u.Role === 1), on = imp || own.indexOf(d[0]) >= 0, lock = imp || (d[2] && !admin);
-    h += '<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:normal"><input type="checkbox" name="Perm_' + d[0] + '" ' + (on ? 'checked ' : '') + (lock ? 'disabled ' : '') + 'style="margin-top:4px"><span>' + esc(d[1]) + (d[2] ? ' <b style="color:#b3261e">（敏感）</b>' : '') + (imp ? ' <span class="muted">— ' + (tp.indexOf(d[0]) >= 0 ? '職稱自動附帶' : '後台管理員預設有') + '</span>' : '') + '</span></label>';
+    var imp = tp.indexOf(d[0]) >= 0 || (!d[2] && u.Role === 1), on = imp || own.indexOf(d[0]) >= 0, lock = imp || !!d[2];
+    h += '<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:normal"><input type="checkbox" name="Perm_' + d[0] + '" ' + (on ? 'checked ' : '') + (lock ? 'disabled ' : '') + 'style="margin-top:4px"><span>' + esc(d[1]) + (d[2] ? ' <b style="color:#b3261e">（敏感）</b>' : '') + (imp ? ' <span class="muted">— ' + (tp.indexOf(d[0]) >= 0 ? '職稱自動附帶' : d[2] ? '僅限創建者、主任、加置人員' : '後台管理員預設有') + '</span>' : '') + '</span></label>';
   });
-  return '<div style="margin:6px 0 12px"><div style="font-weight:600;margin-bottom:4px">額外權限</div><div class="muted" style="margin-bottom:4px">勾選後，這位同仁就能使用該功能。' + (admin ? '' : '標示「敏感」的項目只有創建者能開放。') + '</div>' + h + '</div>';
+  return '<div style="margin:6px 0 12px"><div style="font-weight:600;margin-bottom:4px">額外權限</div><div class="muted" style="margin-bottom:4px">勾選後，這位同仁就能使用該功能。' + '標示「敏感」的項目只有創建者、主任、加置人員能用，無法另外勾選開放。' + '</div>' + h + '</div>';
 }
 
 // ───────── 與後端溝通 ─────────
@@ -324,7 +324,7 @@ function viewPeople() {
 function userForm(u) {
   var admin = isAdmin(), isNew = !u; u = u || { Role: 2, Active: true };
   if (!isNew && !admin && u.Role <= 1) { toast('沒有權限修改管理人員', 'err'); return; }
-  var roleSel = '', titleSel = admin ? field('職稱', 'Title', u.Title || '', { type: 'select', options: [['', '（未設定）']].concat(['主任', '校護', '巡迴輔導老師', '加置人員', '教師', '學助']), hint: '職稱會自動附帶一組權限：主任＝簽到紀錄、薪資、補打卡核准、放假補班；加置人員＝簽到紀錄、薪資、放假補班、排班、點名名單與學生名冊' }) : '';
+  var roleSel = '', titleSel = admin ? field('職稱', 'Title', u.Title || '', { type: 'select', options: [['', '（未設定）']].concat(['主任', '校護', '巡迴輔導老師', '加置人員', '教師', '學助']), hint: '職稱會自動附帶一組權限：主任＝簽到紀錄、薪資、補打卡核准、放假補班；加置人員＝簽到紀錄、薪資、補打卡核准、放假補班、排班、點名名單與學生名冊' }) : '';
   if (isNew && !admin) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者（老師、職員，可登入）'], [9, '無帳號借閱人（家長、小朋友，不能登入）']] });
   else if (isNew && admin) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者（老師、職員，可登入）'], [1, '後台管理員（可登入）'], [9, '無帳號借閱人（家長、小朋友，不能登入）']] });
   else if (!isNew && u.Role === 2 && !admin && u.UserID !== S.user.UserID) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者'], [1, '後台管理員（可處理借還、續借、管理人員）']] });
