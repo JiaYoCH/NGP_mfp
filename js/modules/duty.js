@@ -299,16 +299,14 @@ function make(K) {
   function viewStu() {
     if (st.stuErr) return '<div class="card"><h3 style="margin-top:0">🔒 目前無法查看</h3><p class="muted" style="margin:0">' + esc(st.stuErr) + '</p></div>';
     if (!st.stu) return emptyMsg('載入中…');
-    return '<div class="muted" style="margin:0 2px 8px">這是學生個人資料，僅供當班與緊急聯絡使用。電話預設遮住，按「顯示電話」才看得到，每次顯示都會留下紀錄，畫面上會出現您的姓名浮水印，請勿截圖外流。</div><div class="toolbar"><input id="stuq" type="search" placeholder="搜尋學生、家長、班級" value="' + esc(st.stuQ) + '"></div><div id="stulist"></div>';
+    return '<div class="muted" style="margin:0 2px 8px">這是學生個人資料，僅供當班與緊急聯絡使用。電話預設遮住，按「顯示電話」才看得到，每次顯示都會留下紀錄，請勿截圖外流。</div><div class="toolbar"><input id="stuq" type="search" placeholder="搜尋學生、家長、班級" value="' + esc(st.stuQ) + '"></div><div id="stulist"></div>';
   }
-  function wmText() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return (st.me || '') + '　' + d.getFullYear() + '/' + z(d.getMonth() + 1) + '/' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+  function stamp() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '/' + z(d.getMonth() + 1) + '/' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
   var wmTimer = null;
+  // 顯示出來的電話超過 2 分鐘、或離開這一頁，就自動遮回去
   function updWm() {
-    var has = Object.keys(st.rev).length > 0, el = document.getElementById('stuwm');
-    if (!has) { if (el) el.remove(); if (wmTimer) { clearInterval(wmTimer); wmTimer = null; } return; }
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="190"><text x="150" y="95" text-anchor="middle" transform="rotate(-24 150 95)" font-size="17" font-family="sans-serif" fill="rgba(60,60,60,0.16)" stroke="rgba(255,255,255,0.35)" stroke-width="0.6">' + esc(wmText()) + '</text></svg>';
-    if (!el) { el = document.createElement('div'); el.id = 'stuwm'; el.style.cssText = 'position:fixed;inset:0;z-index:9998;pointer-events:none;background-repeat:repeat'; document.body.appendChild(el); }
-    el.style.backgroundImage = 'url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '")';
+    var has = Object.keys(st.rev).length > 0;
+    if (!has) { if (wmTimer) { clearInterval(wmTimer); wmTimer = null; } return; }
     if (!wmTimer) wmTimer = setInterval(function () { var now = Date.now(); Object.keys(st.rev).forEach(function (k) { if (now - st.rev[k].t > 120000) delete st.rev[k]; }); if (!document.getElementById('stulist')) st.rev = {}; else renderStuList(); updWm(); }, 3000);
   }
   function renderStuList() {
@@ -323,7 +321,7 @@ function make(K) {
         var who = function (n, p) { return (n ? '<div><b>' + esc(n) + '</b></div>' : '') + (p ? tel(p) : (n ? '' : '<span class="muted">—</span>')); };
         var alert = r.Alert ? '<div style="margin-top:4px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;padding:4px 8px;font-weight:700">⚠️ ' + esc(r.Alert) + '</div>' : '';
         var btn = '<div style="margin-top:6px"><button class="btn ghost sm" data-act="' + (rv ? 'stuHide' : 'stuShow') + '" data-id="' + esc(r.StuID) + '">' + (rv ? '🙈 隱藏電話' : '👁 顯示電話') + '</button></div>';
-        return '<tr><td><b>' + esc(r.Name) + '</b>' + alert + btn + '</td><td>' + who(S0.Father, S0.FatherPhone) + '</td><td>' + who(S0.Mother, S0.MotherPhone) + '</td><td>' + esc(S0.Other) + '</td><td>' + esc(r.Note) + '</td></tr>';
+        return '<tr><td><b>' + esc(r.Name) + '</b>' + alert + btn + '</td><td>' + who(S0.Father, S0.FatherPhone) + '</td><td>' + who(S0.Mother, S0.MotherPhone) + '</td><td>' + esc(S0.Other) + '</td><td>' + esc(r.Note) + '</td></tr>' + (rv ? '<tr class="stumark"><td colspan="5">🔒 此資料由「' + esc(st.me) + '」於 ' + esc(st.rev[r.StuID].at) + ' 查看，屬個人資料，請勿外流。</td></tr>' : '');
       }).join('') + '</table></div></div>';
     }).join('');
   }
@@ -642,7 +640,7 @@ function make(K) {
       stuTpl: function () { download('學生名冊範本.csv', [['班級', '學生姓名', '父親姓名', '父親電話', '母親姓名', '母親電話', '其他聯絡方式', '注意事項', '備註'], ['企鵝班', '王小明', '王大明', '0912-345-678', '李美麗', '0933-222-111', '阿嬤 0955-111-222', '花生過敏，不能吃堅果類', '下課由爺爺接'], ['松鼠班', '李小華', '', '', '李美麗', '0933-222-111', '', '', '']]); },
       stuNew: function () { stuForm({}); },
       stuEdit: function (el) { stuForm(st.stu.filter(function (r) { return r.StuID === el.dataset.id; })[0] || {}); },
-      stuShow: async function (el) { var id = el.dataset.id; el.disabled = true; try { var d = await A.call(K.id + '.studentReveal', { id: id }); st.rev[id] = { row: d.student, t: Date.now() }; renderStuList(); updWm(); } catch (e) { el.disabled = false; A.toast(e.message || '無法顯示'); } },
+      stuShow: async function (el) { var id = el.dataset.id; el.disabled = true; el.textContent = '⏳ 載入中…'; try { var d = await A.call(K.id + '.studentReveal', { id: id }); st.rev[id] = { row: d.student, t: Date.now(), at: stamp() }; renderStuList(); updWm(); } catch (e) { el.disabled = false; el.textContent = '👁 顯示電話'; } },
       stuHide: function (el) { delete st.rev[el.dataset.id]; renderStuList(); updWm(); },
       stuDel: async function (el) { if (!await ask('確定刪除這位學生的資料嗎？', '刪除')) return; await C('studentDelete', { id: el.dataset.id }); st.stu = (await Q('students', { full: 1 })).students; A.renderView(); }
     },
