@@ -368,17 +368,17 @@ function showCodes(created, skipped) {
 // ───────── 事件 ─────────
 var LOGD = null, LOGN = 100;
 function logFiltered() {
-  var a = ($('#lgActor') || {}).value || '', k = (($('#lgQ') || {}).value || '').trim().toLowerCase(), t = ($('#lgAct') || {}).value || '';
-  return LOGD.filter(function (x) { return (!a || x.Actor === a) && (!t || x.Action === t) && (!k || (x.Actor + ' ' + x.Action + ' ' + x.Detail).toLowerCase().indexOf(k) >= 0); });
+  var a = ($('#lgActor') || {}).value || '', k = (($('#lgQ') || {}).value || '').trim().toLowerCase(), t = ($('#lgAct') || {}).value || '', rl = ($('#lgRole') || {}).value || '';
+  return LOGD.filter(function (x) { return (!a || x.Actor === a) && (!rl || (rl === 'sys' ? x.Role === '' : x.Role === rl)) && (!t || x.Action === t) && (!k || (x.Actor + ' ' + x.Action + ' ' + x.Detail).toLowerCase().indexOf(k) >= 0); });
 }
 function renderLog(full) {
   if (!LOGD) return; var box = $('#loglist');
   if (full) {
     var uniq = function (f) { var m = {}; LOGD.forEach(function (x) { if (x[f]) m[x[f]] = 1; }); return Object.keys(m).sort(); };
-    box.innerHTML = '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><select id="lgActor"><option value="">全部的人</option>' + uniq('Actor').map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select><select id="lgAct"><option value="">全部動作</option>' + uniq('Action').map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select><input id="lgQ" placeholder="搜尋關鍵字" style="min-width:160px"></div><div id="lgTbl" class="scroll"></div>';
+    box.innerHTML = '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><select id="lgRole"><option value="">全部權限</option><option value="0">創建者（系統管理員）</option><option value="1">後台管理員</option><option value="2">使用者（老師、學助）</option><option value="9">無帳號借閱人</option><option value="sys">系統／已刪除的帳號</option></select><select id="lgActor"><option value="">全部的人</option>' + uniq('Actor').map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select><select id="lgAct"><option value="">全部動作</option>' + uniq('Action').map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select><input id="lgQ" placeholder="搜尋關鍵字" style="min-width:160px"></div><div id="lgTbl" class="scroll"></div>';
   }
   var rows = logFiltered(), show = rows.slice(0, LOGN);
-  $('#lgTbl').innerHTML = '<div class="muted" style="margin-bottom:6px">符合 ' + rows.length + ' 筆（共載入 ' + LOGD.length + ' 筆）</div>' + (rows.length ? '<table class="tbl"><tr><th>時間</th><th>操作者</th><th>動作</th><th>內容</th></tr>' + show.map(function (x) { return '<tr><td style="white-space:nowrap">' + esc(x.Time) + '</td><td>' + esc(x.Actor) + '</td><td>' + esc(x.Action) + '</td><td>' + esc(x.Detail) + '</td></tr>'; }).join('') + '</table>' : '<div class="muted">沒有符合的紀錄</div>') + (rows.length > show.length ? '<div style="text-align:center;margin-top:8px"><button class="btn ghost" data-act="logMore">再顯示 100 筆</button></div>' : '');
+  $('#lgTbl').innerHTML = '<div class="muted" style="margin-bottom:6px">符合 ' + rows.length + ' 筆（共載入 ' + LOGD.length + ' 筆）</div>' + (rows.length ? '<table class="tbl"><tr><th>時間</th><th>操作者</th><th>權限</th><th>動作</th><th>內容</th></tr>' + show.map(function (x) { return '<tr><td style="white-space:nowrap">' + esc(x.Time) + '</td><td style="white-space:nowrap">' + esc(x.Actor) + '</td><td style="white-space:nowrap" class="muted">' + (x.Role === '' ? '系統' : esc((ROLE[x.Role] || '') + (x.Title ? '・' + x.Title : ''))) + '</td><td style="white-space:nowrap">' + esc(x.Action) + '</td><td>' + esc(x.Detail) + '</td></tr>'; }).join('') + '</table>' : '<div class="muted">沒有符合的紀錄</div>') + (rows.length > show.length ? '<div style="text-align:center;margin-top:8px"><button class="btn ghost" data-act="logMore">再顯示 100 筆</button></div>' : '');
 }
 var actions = {
   fsSet: function (el) { var v = parseFloat(el.dataset.v) || 1.15; try { localStorage.setItem('ngp_fs', String(v)); } catch (e) {} document.documentElement.style.setProperty('--fs', v); renderView(); toast('字體大小已更新'); },
@@ -451,7 +451,7 @@ document.addEventListener('change', function (e) {
   var id = e.target.id;
   if (id === 'pf') { S.peopleF = e.target.value; renderView(); return; }
   if (id === 'usrfile' && e.target.files[0]) { var fu = new FileReader(); fu.onload = function () { var t = decodeBuf(fu.result); $('#usrtext').value = t; prepUsers(t); }; fu.readAsArrayBuffer(e.target.files[0]); return; }
-  if (e.target.id === 'lgActor' || e.target.id === 'lgAct') { LOGN = 100; renderLog(); }
+  if (e.target.id === 'lgActor' || e.target.id === 'lgAct' || e.target.id === 'lgRole') { LOGN = 100; renderLog(); }
   if (S.mod && S.mod.onChange) S.mod.onChange(e);
 });
 
