@@ -193,7 +193,7 @@ function renderActivate2(info, code) {
     (info.needLoginName ? field('登入帳號（自己取，之後登入用）', 'loginName', '', { req: true, max: 20, ac: 'username', hint: '3~20 個英文字母、數字、. _ -' }) : '<div class="note" style="margin-bottom:12px">登入帳號：<b>' + esc(info.loginName) + '</b></div>') +
     field('新密碼', 'password', '', { type: 'password', req: true, ac: 'new-password', hint: '至少 8 個字元，需包含英文字母與數字' }) +
     '<div class="sectitle" style="margin-top:6px">基本資料</div>' +
-    field('姓名', 'Name', info.Name === '管理者' ? '' : info.Name, { req: true, max: 30 }) + classSelect('Class', info.Class, true) +
+    field('姓名', 'Name', info.Name === '管理者' ? '' : info.Name, { req: true, max: 30, hint: '請填寫本名' }) + field('暱稱（選填）', 'Nick', '', { max: 20 }) + classSelect('Class', info.Class, true) +
     field('聯絡信箱（逾期提醒與通知會寄到這裡）', 'Email', info.Email, { type: 'email', req: true, ac: 'email' }) + field('聯絡電話（選填）', 'Phone', info.Phone, { type: 'tel', inputmode: 'tel' }) +
     '<button class="btn" style="width:100%">完成設定並登入</button></form></div></div>';
 }
@@ -305,7 +305,7 @@ function fsCard() {
 function viewProfile() {
   var u = S.user;
   return fsCard() + '<form class="card" data-submit="saveProfile"><h3>我的資料</h3><dl class="kv" style="margin:0 0 14px"><dt>登入帳號</dt><dd>' + esc(u.LoginName) + '</dd><dt>身分</dt><dd>' + esc(ROLE[u.Role]) + '</dd>' + (u.Title ? '<dt>職稱</dt><dd>' + esc(u.Title) + '</dd>' : '') + '</dl>' +
-    '<div class="grid2">' + field('姓名', 'Name', u.Name, { req: true, max: 30 }) + classSelect('Class', u.Class, false) + field('聯絡信箱', 'Email', u.Email, { type: 'email', req: true, ac: 'email', hint: '逾期提醒與通知會寄到這個信箱' }) + field('聯絡電話（選填）', 'Phone', u.Phone, { type: 'tel', inputmode: 'tel' }) + '</div>' +
+    '<div class="grid2">' + field('姓名', 'Name', u.Name, { req: true, max: 30, hint: '請填寫本名' }) + field('暱稱（選填）', 'Nick', u.Nick || '', { max: 20 }) + classSelect('Class', u.Class, false) + field('聯絡信箱', 'Email', u.Email, { type: 'email', req: true, ac: 'email', hint: '逾期提醒與通知會寄到這個信箱' }) + field('聯絡電話（選填）', 'Phone', u.Phone, { type: 'tel', inputmode: 'tel' }) + '</div>' +
     '<button class="btn">儲存</button></form>' +
     '<form class="card" data-submit="changePw"><h3>修改密碼</h3><div class="grid2">' + field('目前的密碼', 'oldPassword', '', { type: 'password', req: true, ac: 'current-password' }) + field('新密碼', 'newPassword', '', { type: 'password', req: true, ac: 'new-password', hint: '至少 8 個字元，需包含英文字母與數字' }) + '</div><button class="btn">更新密碼</button></form>';
 }
@@ -318,7 +318,7 @@ function viewPeople() {
       var st = !u.Active ? '<span class="chip st-other">已停用</span>' : u.Paused ? '<span class="chip st-逾期">⏸ 暫停借書</span>' : (u.Role !== 9 && !u.HasPassword ? '<span class="chip st-預約中">' + (u.CodePending ? '待啟用' : '啟用碼過期') + '</span>' : '');
       var meta = [u.Class && '<span>' + esc(u.Class) + '</span>', u.Email && '<span>' + esc(u.Email) + '</span>', u.Phone && '<span>' + esc(u.Phone) + '</span>'].filter(Boolean).join('');
       return '<div class="card"><div class="loanrow"><div class="grow"><div style="font-weight:700;font-size:calc(18px*var(--fs,1))">' + esc(u.Name) + (u.Role !== 9 ? '<span class="pres ' + (u.Online ? 'on' : 'off') + '"><i></i>' + (u.Online ? '線上' : '離線') + '</span>' : '') + '</div>' +
-        '<div class="meta"><span>' + esc(ROLE[u.Role]) + '</span>' + (u.Title ? '<span>職稱 ' + esc(u.Title) + '</span>' : '') + (u.LoginName ? '<span>帳號 ' + esc(u.LoginName) + '</span>' : '') + (u.Note ? '<span>' + esc(u.Note) + '</span>' : '') + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + '</div>' + st + '</div>' +
+        '<div class="meta"><span>' + esc(ROLE[u.Role]) + '</span>' + (u.Title ? '<span>職稱 ' + esc(u.Title) + '</span>' : '') + (u.Nick ? '<span>暱稱 ' + esc(u.Nick) + '</span>' : '') + (u.LoginName ? '<span>帳號 ' + esc(u.LoginName) + '</span>' : '') + (u.Note ? '<span>' + esc(u.Note) + '</span>' : '') + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + '</div>' + st + '</div>' +
         '<div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="editUser" data-id="' + esc(u.UserID) + '">編輯</button>' +
         (isStaff() && (isAdmin() || u.Role >= 2) && u.Role !== 9 ? '<button class="btn ghost sm" data-act="resetCode" data-id="' + esc(u.UserID) + '">' + (u.HasPassword ? '重設密碼' : '重發啟用碼') + '</button>' : '') + '</div></div>';
     }).join('') : emptyMsg('找不到符合的人員'));
