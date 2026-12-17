@@ -265,6 +265,7 @@ function digestHtml(d) {
   ['asc', 'vac'].forEach(function (m) { var L = byMod[m]; if (L && L.length) h += sect(m === 'asc' ? '🎒' : '☀️', '今天的班還沒簽到', L.map(function (x) { return esc(x.Name + (x.Slot ? ' ' + x.Slot : '')) + '　' + (x.canIn ? '現在可以簽到了' : x.late ? '已超過時間，請「補打卡」' : esc(x.Open) + ' 起可簽到'); }), L.length, m, 'today'); });
   h += sect('📨', '還沒看的傳閱', d.circ.items.map(function (c) { return '「' + esc(c.Title) + '」' + (c.Initiator ? '　' + esc(c.Initiator) + ' 發起' : '') + (c.Deadline ? '　' + (c.Overdue ? '<b class="wl-red">已過期限 ' : '期限 ') + esc(c.Deadline) + (c.Overdue ? '</b>' : '') : ''); }), d.circ.total, 'circ', 'todo');
   h += sect('📣', '還沒看的公告', d.notice.items.map(function (n) { return '「' + esc(n.Title) + '」' + (n.Author ? '　' + esc(n.Author) + ' 發布' : ''); }), d.notice.total, 'notice', 'list');
+  if (d.fb) h += sect('🛠️', '還沒處理的通報／建議', d.fb.items.map(function (x) { return esc(x.Kind) + '：' + esc(x.Title); }), d.fb.total, 'fb', 'prog');
   return h;
 }
 function showWelcome() {
