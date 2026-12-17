@@ -105,7 +105,7 @@ function stateChip(v) {
 }
 
 function make(K) {
-  var st = { ov: null, people: null, sch: null, month: '', onlyMe: false, stu: null, stuErr: '', stuQ: '', rec: null, rf: null, rp: '', rs: '', adm: null, am: '', chips: [], achips: [], stuAdmQ: '', myFrom: '', myRows: null, room: '', aroom: '', rq: '', imp: null, rollDate: '', roll: null, rollErr: '', rollCls: '', rset: null, rsel: {}, rsRoom: '', rollRoom: null, rx: { from: '', to: '' } };
+  var st = { ov: null, people: null, sch: null, month: '', onlyMe: false, stu: null, rev: {}, me: '', stuErr: '', stuQ: '', rec: null, rf: null, rp: '', rs: '', adm: null, am: '', chips: [], achips: [], stuAdmQ: '', myFrom: '', myRows: null, room: '', aroom: '', rq: '', imp: null, rollDate: '', roll: null, rollErr: '', rollCls: '', rset: null, rsel: {}, rsRoom: '', rollRoom: null, rx: { from: '', to: '' } };
   var Q = function (a, p) { return A.api(K.id + '.' + a, p); };
   var C = function (a, p) { return A.call(K.id + '.' + a, p); };
   var me = function () { return A.S.user; };
@@ -299,19 +299,31 @@ function make(K) {
   function viewStu() {
     if (st.stuErr) return '<div class="card"><h3 style="margin-top:0">🔒 目前無法查看</h3><p class="muted" style="margin:0">' + esc(st.stuErr) + '</p></div>';
     if (!st.stu) return emptyMsg('載入中…');
-    return '<div class="muted" style="margin:0 2px 8px">這是學生個人資料，僅供當班與緊急聯絡使用，每次查看都會留下紀錄，請勿外流。</div><div class="toolbar"><input id="stuq" type="search" placeholder="搜尋學生、家長、班級、電話" value="' + esc(st.stuQ) + '"></div><div id="stulist"></div>';
+    return '<div class="muted" style="margin:0 2px 8px">這是學生個人資料，僅供當班與緊急聯絡使用。電話預設遮住，按「顯示電話」才看得到，每次顯示都會留下紀錄，畫面上會出現您的姓名浮水印，請勿截圖外流。</div><div class="toolbar"><input id="stuq" type="search" placeholder="搜尋學生、家長、班級" value="' + esc(st.stuQ) + '"></div><div id="stulist"></div>';
+  }
+  function wmText() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return (st.me || '') + '　' + d.getFullYear() + '/' + z(d.getMonth() + 1) + '/' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+  var wmTimer = null;
+  function updWm() {
+    var has = Object.keys(st.rev).length > 0, el = document.getElementById('stuwm');
+    if (!has) { if (el) el.remove(); if (wmTimer) { clearInterval(wmTimer); wmTimer = null; } return; }
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="190"><text x="150" y="95" text-anchor="middle" transform="rotate(-24 150 95)" font-size="17" font-family="sans-serif" fill="rgba(60,60,60,0.16)" stroke="rgba(255,255,255,0.35)" stroke-width="0.6">' + esc(wmText()) + '</text></svg>';
+    if (!el) { el = document.createElement('div'); el.id = 'stuwm'; el.style.cssText = 'position:fixed;inset:0;z-index:9998;pointer-events:none;background-repeat:repeat'; document.body.appendChild(el); }
+    el.style.backgroundImage = 'url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '")';
+    if (!wmTimer) wmTimer = setInterval(function () { var now = Date.now(); Object.keys(st.rev).forEach(function (k) { if (now - st.rev[k].t > 120000) delete st.rev[k]; }); if (!document.getElementById('stulist')) st.rev = {}; else renderStuList(); updWm(); }, 3000);
   }
   function renderStuList() {
     var l = $('#stulist'); if (!l || !st.stu) return; var q = st.stuQ.trim().toLowerCase();
-    var rows = st.stu.filter(function (r) { return !q || [r.Class, r.Name, r.Father, r.FatherPhone, r.Mother, r.MotherPhone, r.Other, r.Alert, r.Note].join(' ').toLowerCase().indexOf(q) >= 0; });
+    var rows = st.stu.filter(function (r) { return !q || [r.Class, r.Name, r.Father, r.Mother, r.Alert, r.Note].join(' ').toLowerCase().indexOf(q) >= 0; });
     if (!rows.length) { l.innerHTML = emptyMsg(st.stu.length ? '找不到符合的學生' : '名冊還沒有資料，請後台管理員先匯入'); return; }
     var by = {}, cls = []; rows.forEach(function (r) { if (!by[r.Class]) { by[r.Class] = []; cls.push(r.Class); } by[r.Class].push(r); });
     l.innerHTML = cls.map(function (c) {
       return '<div class="card" style="padding:14px 18px;margin-bottom:10px"><b style="font-size:calc(17px*var(--fs,1))">' + esc(c) + '</b><span class="muted">　' + by[c].length + ' 位</span><div class="scroll"><table class="tbl stutbl" style="margin-top:8px"><colgroup><col style="width:17%"><col style="width:20%"><col style="width:20%"><col style="width:25%"><col style="width:18%"></colgroup><tr><th>學生</th><th>父親</th><th>母親</th><th>其他聯絡方式</th><th>備註</th></tr>' + by[c].map(function (r) {
-        var tel = function (p) { return p ? '<a href="tel:' + esc(p.replace(/[^0-9+]/g, '')) + '">' + esc(p) + '</a>' : ''; };
+        var rv = st.rev[r.StuID] ? st.rev[r.StuID].row : null, S0 = rv || r;
+        var tel = function (p) { return p ? (rv ? '<a href="tel:' + esc(p.replace(/[^0-9+]/g, '')) + '">' + esc(p) + '</a>' : '<span class="muted">' + esc(p) + '</span>') : ''; };
         var who = function (n, p) { return (n ? '<div><b>' + esc(n) + '</b></div>' : '') + (p ? tel(p) : (n ? '' : '<span class="muted">—</span>')); };
         var alert = r.Alert ? '<div style="margin-top:4px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;padding:4px 8px;font-weight:700">⚠️ ' + esc(r.Alert) + '</div>' : '';
-        return '<tr><td><b>' + esc(r.Name) + '</b>' + alert + '</td><td>' + who(r.Father, r.FatherPhone) + '</td><td>' + who(r.Mother, r.MotherPhone) + '</td><td>' + esc(r.Other) + '</td><td>' + esc(r.Note) + '</td></tr>';
+        var btn = '<div style="margin-top:6px"><button class="btn ghost sm" data-act="' + (rv ? 'stuHide' : 'stuShow') + '" data-id="' + esc(r.StuID) + '">' + (rv ? '🙈 隱藏電話' : '👁 顯示電話') + '</button></div>';
+        return '<tr><td><b>' + esc(r.Name) + '</b>' + alert + btn + '</td><td>' + who(S0.Father, S0.FatherPhone) + '</td><td>' + who(S0.Mother, S0.MotherPhone) + '</td><td>' + esc(S0.Other) + '</td><td>' + esc(r.Note) + '</td></tr>';
       }).join('') + '</table></div></div>';
     }).join('');
   }
@@ -471,6 +483,7 @@ function make(K) {
   A.registerModule({
     id: K.id,
     tabs: function (user) {
+      st.me = user.Name;
       // 順序：老師都能用的在前，後台管理員才有的接在後面
       var t = [{ id: 'today', label: '✍️ 今日簽到' }, { id: 'roll', label: '🧒 點名接送' }, { id: 'sched', label: '📅 排班表' }, { id: 'stu', label: '👨‍🎓 學生連絡資訊' }, { id: 'records', label: '📊 簽到紀錄' }];
       if (canDay(user)) t.splice(5, 0, { id: 'dayoff', label: '🗓 放假／補班' });
@@ -487,13 +500,13 @@ function make(K) {
       else if (tab === 'stu') { st.stuErr = ''; try { st.stu = (await Q('students')).students; } catch (e) { st.stu = null; st.stuErr = e.message || '目前無法查看'; } }
       else if (tab === 'shifts') { await Promise.all([loadPeople(), loadAdm()]); }
       else if (tab === 'records') await loadRec();
-      else if (tab === 'stuadmin') st.stu = (await Q('students')).students;
+      else if (tab === 'stuadmin') st.stu = (await Q('students', { full: 1 })).students;
       else if (tab === 'roll') await loadRoll();
       else if (tab === 'dayoff') { /* 資料已在上面載入 */ }
       else if (tab === 'rollset') { st.rset = await Q('rollRoster'); st.rsel = {}; if (!st.rsRoom || st.rset.rooms.indexOf(st.rsRoom) < 0) st.rsRoom = st.rset.rooms[0] || ''; if (!st.rx.from) { st.rx.to = today; st.rx.from = monthRange(monthOf(today)).from; } }
     },
     render: function (tab) { return { today: viewToday, sched: viewSched, stu: viewStu, shifts: viewShifts, dayoff: viewDayoff, records: viewRecords, stuadmin: viewStuAdm, roll: viewRoll, rollset: viewRollSet }[tab](); },
-    mount: function (tab) { if (tab === 'stu') renderStuList(); if (tab === 'records') renderRecList(); if (tab === 'stuadmin') renderStuAdm(); if (tab === 'roll') renderRoll(); if (tab === 'rollset') updRollSet(); },
+    mount: function (tab) { if (tab !== 'stu' && Object.keys(st.rev).length) { st.rev = {}; updWm(); } if (tab === 'stu') { renderStuList(); updWm(); } if (tab === 'records') renderRecList(); if (tab === 'stuadmin') renderStuAdm(); if (tab === 'roll') renderRoll(); if (tab === 'rollset') updRollSet(); },
     onInput: function (e) {
       var id = e.target.id;
       if (id === 'stuq') { st.stuQ = e.target.value; renderStuList(); }
@@ -629,7 +642,9 @@ function make(K) {
       stuTpl: function () { download('學生名冊範本.csv', [['班級', '學生姓名', '父親姓名', '父親電話', '母親姓名', '母親電話', '其他聯絡方式', '注意事項', '備註'], ['企鵝班', '王小明', '王大明', '0912-345-678', '李美麗', '0933-222-111', '阿嬤 0955-111-222', '花生過敏，不能吃堅果類', '下課由爺爺接'], ['松鼠班', '李小華', '', '', '李美麗', '0933-222-111', '', '', '']]); },
       stuNew: function () { stuForm({}); },
       stuEdit: function (el) { stuForm(st.stu.filter(function (r) { return r.StuID === el.dataset.id; })[0] || {}); },
-      stuDel: async function (el) { if (!await ask('確定刪除這位學生的資料嗎？', '刪除')) return; await C('studentDelete', { id: el.dataset.id }); st.stu = (await Q('students')).students; A.renderView(); }
+      stuShow: async function (el) { var id = el.dataset.id; el.disabled = true; try { var d = await A.call(K.id + '.studentReveal', { id: id }); st.rev[id] = { row: d.student, t: Date.now() }; renderStuList(); updWm(); } catch (e) { el.disabled = false; A.toast(e.message || '無法顯示'); } },
+      stuHide: function (el) { delete st.rev[el.dataset.id]; renderStuList(); updWm(); },
+      stuDel: async function (el) { if (!await ask('確定刪除這位學生的資料嗎？', '刪除')) return; await C('studentDelete', { id: el.dataset.id }); st.stu = (await Q('students', { full: 1 })).students; A.renderView(); }
     },
     submits: {
       rsClearGo: async function (f) { var d = formData(f); A.closeModal(); await C('rollClear', { confirm: d.confirm }); },
@@ -666,9 +681,9 @@ function make(K) {
       stuImport: async function (f) {
         if (!st.imp || !st.imp.length) return; var mode = f.mode.value;
         if (mode === 'replace' && !await ask('這會用新資料取代整份學生名冊（共 ' + st.imp.length + ' 位），舊的名冊會消失。確定嗎？', '取代名冊')) return;
-        await C('studentImport', { rows: st.imp, mode: mode }); st.imp = null; st.stu = (await Q('students')).students; A.renderView();
+        await C('studentImport', { rows: st.imp, mode: mode }); st.imp = null; st.stu = (await Q('students', { full: 1 })).students; A.renderView();
       },
-      stuSave: async function (f) { A.closeModal(); await C('studentSave', formData(f)); st.stu = (await Q('students')).students; A.renderView(); }
+      stuSave: async function (f) { A.closeModal(); await C('studentSave', formData(f)); st.stu = (await Q('students', { full: 1 })).students; A.renderView(); }
     }
   });
   function stuForm(r) {
