@@ -321,7 +321,8 @@ function make(K) {
         var who = function (n, p) { return (n ? '<div><b>' + esc(n) + '</b></div>' : '') + (p ? tel(p) : (n ? '' : '<span class="muted">—</span>')); };
         var alert = r.Alert ? '<div style="margin-top:4px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;padding:4px 8px;font-weight:700">⚠️ ' + esc(r.Alert) + '</div>' : '';
         var btn = '<div style="margin-top:6px"><button class="btn ghost sm" data-act="' + (rv ? 'stuHide' : 'stuShow') + '" data-id="' + esc(r.StuID) + '">' + (rv ? '🙈 隱藏電話' : '👁 顯示電話') + '</button></div>';
-        return '<tr><td><b>' + esc(r.Name) + '</b>' + alert + btn + '</td><td>' + who(S0.Father, S0.FatherPhone) + '</td><td>' + who(S0.Mother, S0.MotherPhone) + '</td><td>' + esc(S0.Other) + '</td><td>' + esc(r.Note) + '</td></tr>' + (rv ? '<tr class="stumark"><td colspan="5">🔒 此資料由「' + esc(st.me) + '」於 ' + esc(st.rev[r.StuID].at) + ' 查看，屬個人資料，請勿外流。</td></tr>' : '');
+        var mk = function (h) { return h && rv ? h + '<div class="stumark">🔒 ' + esc(st.me) + '　' + esc(st.rev[r.StuID].at) + ' 查看，請勿外流</div>' : h; };
+        return '<tr><td><b>' + esc(r.Name) + '</b>' + alert + btn + '</td><td>' + mk(who(S0.Father, S0.FatherPhone)) + '</td><td>' + mk(who(S0.Mother, S0.MotherPhone)) + '</td><td>' + mk(esc(S0.Other)) + '</td><td>' + esc(r.Note) + '</td></tr>';
       }).join('') + '</table></div></div>';
     }).join('');
   }
