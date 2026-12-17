@@ -48,7 +48,7 @@ function hm(s) { return s ? String(s).slice(11, 16) : ''; }
 function monthOf(d) { return String(d).slice(0, 7); }
 function monthRange(m) { var y = +m.slice(0, 4), mo = +m.slice(5, 7), last = new Date(Date.UTC(y, mo, 0)).getUTCDate(); return { from: m + '-01', to: m + '-' + (last < 10 ? '0' : '') + last }; }
 function localToday() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
-function csvCell(v) { v = String(v === undefined || v === null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function csvCell(v) { v = String(v === undefined || v === null ? '' : v); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v)) v = "'" + v; /* 以 = + - @ 開頭的文字，用 Excel 開會被當成公式執行，前面補一個 ' 擋掉 */ return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function download(name, rows) {
   var text = '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
