@@ -347,6 +347,7 @@ function make(K) {
       field('備註（選填）', 'note', '', { max: 100 }) + '<button class="btn">排班</button></form>' +
       '<form class="card" data-submit="shiftImport"><h3 style="margin-top:0">📋 貼上排班表</h3><p class="muted" style="margin-top:0">從 Excel 複製貼上，每行一筆：<b>' + (K.id === 'asc' ? '日期　時段　教室　姓名　職稱' : '日期　教室　姓名　職稱') + '</b>。例如 <code>' + (K.id === 'asc' ? '2026/12/14　1H　A教室　湯茱迪　教師' : '2026/12/14　A教室　湯茱迪　教師') + '</code>。職稱填<b>教師</b>或<b>學助</b>（可以不填；有填的話，會和「人員」名單裡的職稱核對，對不上就不匯入，避免把學助排成老師）。姓名若還沒有帳號，會先登記成「姓名(未綁)」，帳號建好再到下方按「綁定帳號」；日期、時段、教室有錯的那一行，會整批不匯入。</p><label class="f"><textarea name="paste" rows="6" placeholder="貼在這裡"></textarea></label><button class="btn">匯入</button></form>' +
       '<div class="card"><h3 style="margin-top:0">🔗 綁定帳號</h3><p class="muted" style="margin-top:0">貼上排班時，還沒有帳號的人會先登記成「姓名(未綁)」，這種班不能簽到、不算薪資。老師的帳號建好後，按這裡就會依<b>帳號姓名（全名完全相同）</b>綁定，綁定前會先預覽。</p><button type="button" class="btn" data-act="bindOpen">🔗 檢查並綁定</button></div>' +
+      (me().Role === 0 ? '<form class="card" data-submit="roomRen"><h3 style="margin-top:0">🏫 教室更名</h3><p class="muted" style="margin-top:0">改教室名稱時用這裡：已排的班、點名名單裡的舊名稱會一起改成新名稱，「教室清單」設定也會同步。按下後會先告訴您影響幾筆，確認才會改。</p><div class="grid2"><label class="f"><span>要更名的教室</span><select name="from" required><option value="">請選擇</option>' + rooms.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join('') + '</select></label>' + field('新名稱', 'to', '', { req: true, max: 30 }) + '</div><button class="btn">預覽並更名</button></form>' : '') +
       '<div class="sectitle">已排的班（可勾選刪除）</div>' + admList();
     return h;
   }
@@ -392,7 +393,7 @@ function make(K) {
   function admList() {
     if (!st.adm) return emptyMsg('載入中…');
     var rows = admRows();
-    var head = '<div class="toolbar"><button class="btn ghost" data-act="delSel">🗑 刪除勾選的班</button></div>';
+    var head = '<div class="toolbar"><button class="btn ghost" data-act="selAll">☑️ 全選／取消全選</button><button class="btn ghost" data-act="delSel">🗑 刪除勾選的班</button></div>';
     if (!rows.length) return head + emptyMsg('這個月沒有排班');
     return head + '<div class="card scroll"><table class="tbl"><tr><th></th><th>日期</th><th>時段</th><th>教室</th><th>人員</th><th>狀態</th></tr>' + rows.map(function (v) {
       return '<tr><td><input type="checkbox" class="selshift" value="' + esc(v.ShiftID) + '"></td><td>' + esc(fmtDate(v.Date)) + '</td><td>' + esc(v.Slot) + '</td><td>' + esc(v.Room) + '</td><td>' + (v.SubName ? esc(v.SubName) + '(代)<div class="meta">原排班：' + esc(v.Name) + '</div>' : esc(v.Name)) + '</td><td>' + stateChip(v) + '</td></tr>';
@@ -607,6 +608,11 @@ function make(K) {
           return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eee">' + (K.slots.length > 1 ? chip(v.Slot) : '') + (v.Room ? chip('🏫 ' + v.Room) : '') + '<span class="chip">' + (isAide(v.UserID) ? '學助' : '老師') + '</span><b>' + esc(v.SubName ? v.SubName : v.Name) + '</b>' + (v.SubName ? '<span class="muted">（代 ' + esc(v.Name) + '）</span>' : '') + stateChip(v) + '</div>';
         }).join('') + '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="mclose">關閉</button></div>');
       },
+      selAll: function () {
+        var boxes = document.querySelectorAll('.selshift'), all = Array.prototype.every.call(boxes, function (x) { return x.checked; });
+        Array.prototype.forEach.call(boxes, function (x) { x.checked = !all; });
+        toast(all ? '已取消全選' : '已全選 ' + boxes.length + ' 筆');
+      },
       delSel: async function () {
         var ids = Array.prototype.map.call(document.querySelectorAll('.selshift:checked'), function (x) { return x.value; });
         if (!ids.length) { toast('請先勾選要刪除的班'); return; }
@@ -674,6 +680,12 @@ function make(K) {
         if (!holOk) toast('抓不到國定假日資料，這次沒有自動略過國定假日，請再檢查排班表');
         await C('shiftAdd', { skipDates: skipDates, workDates: workDates, from: d.from, to: d.to, slot: d.slot, weekdays: wd, room: d.room, teacherIds: st.chips.map(function (c) { return c.UserID; }), aideIds: st.achips.map(function (c) { return c.UserID; }), noAide: noAide, note: d.note });
         st.chips = []; st.achips = []; await loadAdm(); A.renderView();
+      },
+      roomRen: async function (f) {
+        var d = formData(f), p = await C('roomRename', { from: d.from, to: d.to });
+        var tip = '把教室「' + d.from + '」改成「' + d.to + '」？\n\n將更新：已排的班 ' + p.shifts + ' 筆、點名名單 ' + p.roster + ' 筆' + (p.merge ? '\n（「' + d.to + '」已經在教室清單裡，兩間會合併成一間）' : '') + '\n更名後無法自動還原。';
+        if (!await ask(tip, '確定更名')) return;
+        var r = await C('roomRename', { from: d.from, to: d.to, apply: true }); toast(r.message); await loadAdm(); A.refresh();
       },
       bindGo: async function (f) {
         var names = Array.prototype.map.call(f.querySelectorAll('input[name=bn]:checked'), function (c) { return c.value; });
