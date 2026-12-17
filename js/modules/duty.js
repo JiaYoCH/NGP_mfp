@@ -361,7 +361,7 @@ function make(K) {
   }
   // 月曆：每天分「老師」「學助」兩排（人數不限，會自動換行）；有排班的那天，學助那排一定保留，沒人就顯示「—」
   var AIDE = '學助';
-  function isAide(uid) { return !!(st.pmap && st.pmap[uid]); }
+  function isAide(uid) { return String(uid).indexOf('未綁助:') === 0 || !!(st.pmap && st.pmap[uid]); }
   function calGrid(m, rows, src) {
     var today = localToday(), by = {}, RL = ((src === 'sch' ? st.sch : st.adm) || {}).rooms || []; rows.forEach(function (v) { (by[v.Date] = by[v.Date] || []).push(v); });
     var first = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).getUTCDay(), days = +monthRange(m).to.slice(8, 10), cells = '';
@@ -563,9 +563,10 @@ function make(K) {
         var r = await C('shiftBind', {});
         if (!r.items.length) { toast('目前沒有「(未綁)」的排班，不需要綁定'); return; }
         var lab = { ok: '✅ 可綁定', many: '⚠️ 有多位同名，無法自動綁定', none: '⏳ 還沒有這個帳號' };
-        var rows = r.items.map(function (x) { return '<tr><td>' + (x.Status === 'ok' ? '<input type="checkbox" name="bn" value="' + esc(x.Name) + '" checked>' : '') + '</td><td>' + esc(x.Name) + '</td><td>' + x.Count + ' 筆</td><td>' + lab[x.Status] + (x.Login ? '（帳號 ' + esc(x.Login) + '）' : '') + '</td></tr>'; }).join('');
-        A.openModal('<h3>綁定帳號預覽</h3><p class="muted" style="margin-top:0">共 ' + r.total + ' 筆「(未綁)」排班，現在可綁定 ' + r.canBind + ' 筆。只會綁定打勾的姓名；對不到帳號的會保留，下次再綁。</p><form data-submit="bindGo"><table class="tbl"><tr><th></th><th>姓名</th><th>排班</th><th>結果</th></tr>' + rows + '</table><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn ghost" data-act="mclose">取消</button>' + (r.canBind ? '<button class="btn">確定綁定</button>' : '') + '</div></form>', { mclose: A.closeModal });
+        var rows = r.items.map(function (x) { return '<tr><td>' + (x.Status === 'ok' ? '<input type="checkbox" name="bn" value="' + esc(x.Name) + '" checked>' : '') + '</td><td>' + esc(x.Name) + '</td><td>' + (x.Aide ? '學助' : '教師') + ' <button type="button" class="btn link" style="padding:0 4px" data-act="pendRole" data-n="' + esc(x.Name) + '" data-a="' + (x.Aide ? '' : '1') + '">改為' + (x.Aide ? '教師' : '學助') + '</button></td><td>' + x.Count + ' 筆</td><td>' + lab[x.Status] + (x.Login ? '（帳號 ' + esc(x.Login) + '）' : '') + '</td></tr>'; }).join('');
+        A.openModal('<h3>綁定帳號預覽</h3><p class="muted" style="margin-top:0">共 ' + r.total + ' 筆「(未綁)」排班，現在可綁定 ' + r.canBind + ' 筆。只會綁定打勾的姓名；對不到帳號的會保留，下次再綁。</p><form data-submit="bindGo"><table class="tbl"><tr><th></th><th>姓名</th><th>身分</th><th>排班</th><th>結果</th></tr>' + rows + '</table><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn ghost" data-act="mclose">取消</button>' + (r.canBind ? '<button class="btn">確定綁定</button>' : '') + '</div></form>', { mclose: A.closeModal });
       },
+      pendRole: async function (el) { await C('shiftPendRole', { name: el.dataset.n, aide: !!el.dataset.a }); await loadAdm(); A.closeModal(); A.renderView(); var b = document.querySelector('[data-act=bindOpen]'); if (b) b.click(); },
       rsClear: async function () {
         A.openModal('<h3>學期結算：清除點名與接送紀錄</h3><p style="margin:0 0 10px">會清除「' + esc(K.name) + '」所有日期的點名與接送紀錄，<b>「常客」次數也會歸零</b>，無法復原。學生名單和學生名冊不受影響。</p><div class="note" style="margin-bottom:12px">請先按「匯出 CSV」把紀錄存起來。</div><form data-submit="rsClearGo">' + field('請輸入「清除」兩個字確認', 'confirm', '', { req: true, max: 4 }) + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">確定清除</button></div></form>', { mclose: A.closeModal });
       },
