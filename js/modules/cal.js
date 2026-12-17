@@ -5,6 +5,7 @@
 (function () {
 'use strict';
 var A = window.App, esc = A.esc, formData = A.formData, ask = A.ask, emptyMsg = A.emptyMsg;
+var toast = A.toast || window.toast;
 var WD = ['日', '一', '二', '三', '四', '五', '六'];
 var st = { scope: 'all', month: '', cls: '', d: null, shifts: [] };
 function C(a, p) { return A.call('cal.' + a, p || {}); }
@@ -47,7 +48,31 @@ function bar() {
   var sel = st.scope === 'class' && st.d && st.d.isStaff ? '<select id="calCls">' + st.d.classes.map(function (c) { return '<option' + (c === st.cls ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : (st.scope === 'class' ? '<b>' + esc(st.cls || '（尚未設定班級）') + '</b>' : '');
   return '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="row" style="gap:4px">' + seg + '</span>' + sel +
     '<span style="flex:1"></span><button class="btn ghost sm" data-act="cPrev" aria-label="上個月">‹</button><b style="min-width:92px;text-align:center">' + st.month.slice(0, 4) + ' 年 ' + (+st.month.slice(5)) + ' 月</b><button class="btn ghost sm" data-act="cNext" aria-label="下個月">›</button><button class="btn ghost sm" data-act="cToday">今天</button>' +
-    (st.d && canAddHere() ? '<button class="btn sm" data-act="cAdd" data-d="">＋ 新增活動</button>' : '') + '</div>';
+    (st.d && canAddHere() ? '<button class="btn ghost sm" data-act="cBulk">📋 批次輸入</button><button class="btn sm" data-act="cAdd" data-d="">＋ 新增活動</button>' : '') + '</div>';
+}
+// 批次輸入：每行「日期時間、事件」。日期 YYYY/MM/DD，時間 HH:MM（可省略＝全天）；分隔可用逗號、頓號或 Tab
+function parseBulk(text) {
+  var rows = [], errs = [];
+  String(text || '').split(/\r?\n/).forEach(function (line, i) {
+    if (!line.trim()) return;
+    var m = /^\s*(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?(?:\s*[,，、\t]\s*|\s+)(.+?)\s*$/.exec(line);
+    if (!m) { errs.push('第 ' + (i + 1) + ' 行格式不對：' + line.trim().slice(0, 30)); return; }
+    var mo = +m[2], da = +m[3], dt = new Date(Date.UTC(+m[1], mo - 1, da));
+    if (dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== da) { errs.push('第 ' + (i + 1) + ' 行日期不存在：' + m[1] + '/' + m[2] + '/' + m[3]); return; }
+    if (m[4] !== undefined && (+m[4] > 23 || +m[5] > 59)) { errs.push('第 ' + (i + 1) + ' 行時間不正確'); return; }
+    rows.push({ Date: m[1] + '-' + z2(mo) + '-' + z2(da), Time: m[4] !== undefined ? z2(+m[4]) + ':' + m[5] : '', Title: m[6] });
+  });
+  return { rows: rows, errs: errs };
+}
+function bulkForm() {
+  var d = st.d, sc = st.scope === 'me' ? '個人' : st.scope === 'all' ? '全體' : '班級', scopes = [];
+  if (d.isStaff) scopes.push('全體'); if (d.isStaff || d.myClass) scopes.push('班級'); scopes.push('個人');
+  var cls = st.scope === 'class' ? st.cls : (d.myClass || d.classes[0] || '');
+  A.openModal('<h3>批次輸入活動</h3><form data-submit="cBulkSave"><label class="f"><span>範圍<em>*</em></span><select name="Scope" id="cBScope">' + scopes.map(function (s) { return '<option' + (s === sc ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f" id="cBCls"' + (sc === '班級' ? '' : ' style="display:none"') + '><span>班級<em>*</em></span><select name="Class">' + (d.isStaff ? d.classes : [d.myClass]).map(function (c) { return '<option' + (c === cls ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f"><span>活動清單（每行一筆）<em>*</em></span><textarea name="text" rows="9" required placeholder="2027/01/05 09:00、開學日&#10;2027/01/20 14:30、期末家長會&#10;2027/02/10、寒假結束（沒填時間＝全天）"></textarea></label>' +
+    '<div class="muted" style="margin-bottom:10px">格式：日期時間、事件。日期寫 YYYY/MM/DD，時間寫 HH:MM（可省略）；日期後面用「、」或逗號隔開。一次最多 200 筆，有任何一行不對就整批都不會新增，並會告訴您是哪一行。完全相同的活動會自動略過。</div>' +
+    '<div class="row" style="gap:8px"><button class="btn">新增</button><button type="button" class="btn ghost" data-act="mclose">取消</button></div></form>', { mclose: A.closeModal });
 }
 function grid() {
   var m = st.month, list = visible(), t = today(), first = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).getUTCDay(), days = +monthRange(m).to.slice(8, 10), cells = '', H = hol();
@@ -107,6 +132,7 @@ A.registerModule({
   render: function () { return view(); },
   onChange: function (e) {
     if (e.target.id === 'calCls') { st.cls = e.target.value; A.renderView(); }
+    if (e.target.id === 'cBScope') { var br = document.getElementById('cBCls'); if (br) br.style.display = e.target.value === '班級' ? '' : 'none'; }
     if (e.target.id === 'cScopeSel') { var v = e.target.value, r = document.getElementById('cClsRow'), a = document.getElementById('cAsg'); if (r) r.style.display = v === '班級' ? '' : 'none'; if (a) a.style.display = v === '個人' ? 'none' : ''; }
   },
   actions: {
@@ -115,11 +141,19 @@ A.registerModule({
     cNext: async function () { st.month = shiftMonth(st.month, 1); await A.refresh(); },
     cToday: async function () { st.month = today().slice(0, 7); await A.refresh(); },
     cDay: function (el) { dayModal(el.dataset.d); },
+    cBulk: function () { bulkForm(); },
     cAdd: function (el) { form(null, el.dataset.d); },
     cEdit: function (el) { var e = findEv(el.dataset.id); if (e) form(e); },
     cDel: async function (el) { if (!await ask('確定刪除這個活動嗎？', '刪除')) return; await C('remove', { EventID: el.dataset.id }); await reload(); A.renderView(); }
   },
   submits: {
+    cBulkSave: async function (f) {
+      var d = formData(f), r = parseBulk(d.text);
+      if (r.errs.length) { toast(r.errs.slice(0, 3).join('；') + (r.errs.length > 3 ? '…共 ' + r.errs.length + ' 處' : ''), 'err'); return; }
+      if (!r.rows.length) { toast('沒有可新增的活動'); return; }
+      var res = await C('import', { Scope: d.Scope, Class: d.Scope === '班級' ? d.Class : '', rows: r.rows });
+      A.closeModal(); toast(res.message); await reload(); A.renderView();
+    },
     cSave: async function (f) {
       var d = formData(f); d.Assignees = Array.prototype.map.call(f.querySelectorAll('input[name=asg]:checked'), function (x) { return x.value; }); delete d.asg;
       if (d.Scope !== '班級') delete d.Class;
