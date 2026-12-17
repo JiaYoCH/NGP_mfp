@@ -486,7 +486,6 @@ function make(K) {
       st.me = user.Name;
       // 順序：老師都能用的在前，後台管理員才有的接在後面
       var t = [{ id: 'today', label: '✍️ 今日簽到' }, { id: 'roll', label: '🧒 點名接送' }, { id: 'sched', label: '📅 排班表' }, { id: 'stu', label: '👨‍🎓 學生連絡資訊' }, { id: 'records', label: '📊 簽到紀錄' }];
-      if (canDay(user)) t.splice(5, 0, { id: 'dayoff', label: '🗓 放假／補班' });
       var uc = user.Can || []; if (uc.indexOf('shifts') >= 0) t.push({ id: 'shifts', label: '📝 排班管理' }); if (uc.indexOf('roster') >= 0) t.push({ id: 'stuadmin', label: '🗂 學生名冊' }, { id: 'rollset', label: '🧒 點名名單' });
       return t;
     },
