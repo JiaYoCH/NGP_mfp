@@ -108,7 +108,7 @@ function make(K) {
   var st = { ov: null, people: null, sch: null, month: '', onlyMe: false, stu: null, rev: {}, me: '', stuErr: '', stuQ: '', rec: null, rf: null, rp: '', rs: '', adm: null, am: '', chips: [], achips: [], stuAdmQ: '', myFrom: '', myRows: null, room: '', aroom: '', rq: '', imp: null, rollDate: '', roll: null, rollErr: '', rollCls: '', rset: null, rsel: {}, rsRoom: '', rollRoom: null, rx: { from: '', to: '' } };
   var Q = function (a, p) { return A.api(K.id + '.' + a, p); };
   var C = function (a, p) { return A.call(K.id + '.' + a, p); };
-  var me = function () { return A.S.user; };
+  var me = function () { return A.S.user; }, cn = function (k) { var u = A.S.user; return !!(u && u.Can && u.Can.indexOf(k) >= 0); };
   var STAFF = ['records', 'shifts', 'stuadmin'];
 
   // ───────── 共用元件 ─────────
@@ -195,7 +195,7 @@ function make(K) {
   function isWorkday(ds) { var w = wdOf(ds); return w >= 1 && w <= 5; }
   function mondayOf(ds) { var w = wdOf(ds); return dAdd(ds, w === 0 ? -6 : 1 - w); }
   async function loadRoll() {
-    var today = localToday(), staff = me().Role <= 1;
+    var today = localToday(), staff = cn('roster');
     if (!st.rollDate || !staff) st.rollDate = (!staff || isWorkday(today)) ? today : dAdd(mondayOf(today), 7);
     st.rollErr = '';
     try { var P = await Promise.all([Q('rollList', { date: st.rollDate }), holLoad(+st.rollDate.slice(0, 4)).catch(function () {})]); st.roll = P[0]; }
@@ -258,7 +258,7 @@ function make(K) {
     if (o && o.work[ds] !== undefined) { var w = {}; w[ds] = o.work[ds] || '補班'; return { ok: true, off: {}, work: w, school: true }; }
     return b;
   }
-  function canDay(u) { return !!u && (u.Role === 0 || u.Title === '主任' || u.Title === '加置人員'); }
+  function canDay(u) { return !!u && !!u.Can && u.Can.indexOf('holidays') >= 0; }
   async function loadDays() {
     try { var r = await Q('dayList'); st.days = r.rows || []; } catch (e) { st.days = st.days || []; }
     st.ovr = { off: {}, work: {} };
@@ -292,7 +292,7 @@ function make(K) {
         (L.length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + L.map(function (x) { return '<span class="chip">' + esc(x.Class) + ' ' + esc(x.Name) + ' <button type="button" class="btn link" data-act="rsRemove" data-k="' + esc(x.Key) + '" title="移出" aria-label="移出' + esc(x.Name) + '">✕</button></span>'; }).join('') + '</div>' : '<div class="muted" style="margin-top:4px">還沒有學生</div>') + '</div>';
     }).join('') : '<div class="muted">還沒有分班</div>') + '</div>';
     return pick + cur +
-      '<div class="card"><h3>匯出與學期結算</h3><p class="muted" style="margin-top:0">「常客」＝超時接送累積 ' + (st.roll ? st.roll.freqN : 5) + ' 次以上，整學期累積。學期結束後請先匯出，再清除紀錄讓次數歸零。</p><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0"><span>從</span><input type="date" id="rxf" value="' + esc(st.rx.from) + '"></label><label class="f" style="margin:0"><span>到</span><input type="date" id="rxt" value="' + esc(st.rx.to) + '"></label><button class="btn ghost" data-act="rsExport">⬇ 匯出 CSV</button><button class="btn ghost" data-act="rsClear" style="color:var(--rose)">學期結算：清除紀錄</button></div></div>';
+      (me().Role <= 1 ? '<div class="card"><h3>匯出與學期結算</h3><p class="muted" style="margin-top:0">「常客」＝超時接送累積 ' + (st.roll ? st.roll.freqN : 5) + ' 次以上，整學期累積。學期結束後請先匯出，再清除紀錄讓次數歸零。</p><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0"><span>從</span><input type="date" id="rxf" value="' + esc(st.rx.from) + '"></label><label class="f" style="margin:0"><span>到</span><input type="date" id="rxt" value="' + esc(st.rx.to) + '"></label><button class="btn ghost" data-act="rsExport">⬇ 匯出 CSV</button><button class="btn ghost" data-act="rsClear" style="color:var(--rose)">學期結算：清除紀錄</button></div></div>' : '');
   }
   function updRollSet() { var n = Object.keys(st.rsel).filter(function (k) { return st.rsel[k]; }).length, e = $('#rscount'), bt = $('#rsaddbtn'); if (e) e.textContent = '已勾選 ' + n + ' 位'; if (bt) bt.textContent = n ? '加入教室（' + n + ' 位）' : '加入教室'; document.querySelectorAll('.rs-all').forEach(function (a) { var l = document.querySelectorAll('.rs-one:not([disabled])[data-c="' + a.dataset.c + '"]'), c = 0; l.forEach(function (x) { if (x.checked) c++; }); a.checked = l.length > 0 && c === l.length; a.indeterminate = c > 0 && c < l.length; }); }
   function renderRollSet() { A.renderView(); }
@@ -404,7 +404,7 @@ function make(K) {
   function recSummary() { var q = recQ(); return st.rec.summary.filter(function (x) { return !q || x.Name.toLowerCase().indexOf(q) >= 0; }); }
   function viewRecords() {
     var f = st.rf, r = st.rec, staff = !!(r && r.isStaff), canRev = !!(r && r.canReview);
-    var h = '<div class="rectool"><div class="rt-d"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"></div><div class="rt-b"><button class="btn sm" data-act="recGo">查詢</button><button class="btn ghost sm" data-act="recMonth" data-n="0">本月</button><button class="btn ghost sm" data-act="recMonth" data-n="-1">上個月</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + (staff ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div></div>';
+    var h = '<div class="rectool"><div class="rt-d"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"></div><div class="rt-b"><button class="btn sm" data-act="recGo">查詢</button><button class="btn ghost sm" data-act="recMonth" data-n="0">本月</button><button class="btn ghost sm" data-act="recMonth" data-n="-1">上個月</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + ((r && r.canPayroll) ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div></div>';
     if (!r) return h + emptyMsg('載入中…');
     if (!staff) h += '<div class="muted" style="margin:0 2px 8px">這裡只會顯示您自己的簽到紀錄。</div>';
     var pend = canRev ? r.rows.filter(function (x) { return x.Review === '待核可'; }) : [];
@@ -486,7 +486,7 @@ function make(K) {
       // 順序：老師都能用的在前，後台管理員才有的接在後面
       var t = [{ id: 'today', label: '✍️ 今日簽到' }, { id: 'roll', label: '🧒 點名接送' }, { id: 'sched', label: '📅 排班表' }, { id: 'stu', label: '👨‍🎓 學生連絡資訊' }, { id: 'records', label: '📊 簽到紀錄' }];
       if (canDay(user)) t.splice(5, 0, { id: 'dayoff', label: '🗓 放假／補班' });
-      if (user.Role <= 1) t.push({ id: 'shifts', label: '📝 排班管理' }, { id: 'stuadmin', label: '🗂 學生名冊' }, { id: 'rollset', label: '🧒 點名名單' });
+      var uc = user.Can || []; if (uc.indexOf('shifts') >= 0) t.push({ id: 'shifts', label: '📝 排班管理' }); if (uc.indexOf('roster') >= 0) t.push({ id: 'stuadmin', label: '🗂 學生名冊' }, { id: 'rollset', label: '🧒 點名名單' });
       return t;
     },
     load: async function (tab) {
