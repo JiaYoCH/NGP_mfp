@@ -63,7 +63,7 @@ function downloadCodes(people, school, name) {
 var TB = '<w:tcBorders><w:top w:val="single" w:sz="4" w:color="808080"/><w:left w:val="single" w:sz="4" w:color="808080"/><w:bottom w:val="single" w:sz="4" w:color="808080"/><w:right w:val="single" w:sz="4" w:color="808080"/></w:tcBorders>';
 function cell(t, w, o) { o = o || {}; return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + TB + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') + '<w:vAlign w:val="center"/></w:tcPr>' + para(run(t, { sz: o.sz || 20, b: o.b }), { jc: o.jc || 'center', before: 40, after: 40, line: 260 }) + '</w:tc>'; }
 function confirmDocx(groups, o) {
-  o = o || {}; var cols = o.needOut ? [1500, 800, 1500, 1200, 1200, 3200] : [1700, 900, 1800, 1400, 3500], heads = o.needOut ? ['日期', '時段', '教室', '簽到', '簽退', '備註'] : ['日期', '時段', '教室', '簽到', '備註'];
+  o = o || {}; var cols = o.needOut ? [1400, 700, 1400, 1000, 1000, 900, 3100] : [1500, 800, 1600, 1200, 1000, 3200], heads = o.needOut ? ['日期', '時段', '教室', '簽到', '簽退', '時數', '備註'] : ['日期', '時段', '教室', '簽到', '時數', '備註'];
   var W = cols.reduce(function (a, b) { return a + b; }, 0), body = '';
   groups.forEach(function (g, gi) {
     body += (gi ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : '') +

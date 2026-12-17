@@ -643,13 +643,16 @@ function make(K) {
         order.sort(function (a, b) { return a.localeCompare(b, 'zh-Hant'); });
         if (!order.length) { toast('這個區間沒有可列入的簽到紀錄'); return; }
         var groups = order.map(function (n) {
-          var L = by[n].sort(function (a, b) { return (a.Date + a.Slot).localeCompare(b.Date + b.Slot); }), h = 0, ok = true;
+          var L = by[n].sort(function (a, b) { return (a.Date + a.Slot).localeCompare(b.Date + b.Slot); }), h = 0, ok = true, fullD = 0, partH = 0, noOut = 0, dh = Number(st.rec.dayHours) || 8;
           var rows = L.map(function (x) {
             var note = [x.SubName ? '代課（替 ' + x.Name + '）' : '', x.InMode === '補打卡' ? '補打卡：' + x.InReason : '', x.Late ? '晚到' : '', x.OutMode === '補打卡' ? '補簽退：' + x.OutReason : ''].filter(Boolean).join('；');
-            var m = hrs.exec(x.Slot); if (m) h += Number(m[1]); else ok = false;
-            return [x.Date.replace(/-/g, '/'), x.Slot, x.Room, hm(x.InAt)].concat(K.needOut ? [hm(x.OutAt) || ''] : []).concat([note]);
+            var m = hrs.exec(x.Slot), hr = '';
+            if (K.needOut) { // 寒暑假：滿一天（預設 8 小時）寫「1日」，不足就寫實際小時「xh」，沒簽退就空白
+              if (x.InAt && x.OutAt) { var w = (new Date(x.OutAt.replace(' ', 'T')) - new Date(x.InAt.replace(' ', 'T'))) / 3600000; if (w >= dh) { hr = '1日'; fullD++; } else { w = Math.max(0, Math.round(w * 2) / 2); hr = w + 'h'; partH += w; } } else noOut++;
+            } else if (m) { h += Number(m[1]); hr = m[1] + 'h'; } else ok = false;
+            return [x.Date.replace(/-/g, '/'), x.Slot, x.Room, hm(x.InAt)].concat(K.needOut ? [hm(x.OutAt) || ''] : []).concat([hr, note]);
           });
-          return { name: n, rows: rows, total: '共 ' + L.length + ' 次' + (K.needOut || !ok ? '' : '，' + h + ' 小時') };
+          return { name: n, rows: rows, total: K.needOut ? '共 ' + L.length + ' 次：' + (fullD ? fullD + ' 日' : '') + (fullD && partH ? ' ＋ ' : '') + (partH ? partH + 'h' : '') + (!fullD && !partH ? '0' : '') + (noOut ? '（另有 ' + noOut + ' 筆沒簽退，時數未計）' : '') : '共 ' + L.length + ' 次' + (!ok ? '' : '，' + h + ' 小時') };
         });
         var f = st.rec.from.replace(/-/g, '/'), t = st.rec.to.replace(/-/g, '/');
         window.NGPDocx.downloadConfirm(groups, { school: (A.S.settings && A.S.settings.SchoolName) || '', title: K.name.replace(/簽到$/, '') + '簽到確認表', period: f + ' ～ ' + t, needOut: !!K.needOut }, K.name.replace(/簽到$/, '') + '簽到確認表_' + st.rec.from + '_' + st.rec.to + '.docx');
