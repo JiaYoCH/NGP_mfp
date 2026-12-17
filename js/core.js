@@ -375,8 +375,13 @@ function prepUsers(text) {
 }
 function showCodes(created, skipped) {
   var rows = created.map(function (x) { return '<tr><td>' + esc(x.Name) + '</td><td>' + esc(x.Class) + '</td><td>' + esc(x.Note) + '</td><td style="font:700 16px ui-monospace,monospace;letter-spacing:.08em">' + esc(x.code) + '</td></tr>'; }).join('');
-  openModal('<h3>已建立 ' + created.length + ' 人，啟用碼如下</h3><p class="muted" style="margin-top:0">7 天內有效、只能用一次。關閉後就看不到了，請先列印或抄下。' + (skipped.length ? '<br>' + esc(skipped.join('；')) : '') + '</p><div class="scroll"><table class="tbl"><tr><th>姓名</th><th>班級</th><th>身分別</th><th>啟用碼</th></tr>' + rows + '</table></div><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" data-act="printCodes">列印</button><button class="btn" data-act="mclose">我已抄下</button></div>',
-    { mclose: closeModal, printCodes: function () { window.print(); } });
+  openModal('<h3>已建立 ' + created.length + ' 人，啟用碼如下</h3><p class="muted" style="margin-top:0">7 天內有效、只能用一次。關閉後就看不到了，請先列印、下載或抄下。' + (skipped.length ? '<br>' + esc(skipped.join('；')) : '') + '</p><div class="scroll"><table class="tbl"><tr><th>姓名</th><th>班級</th><th>身分別</th><th>啟用碼</th></tr>' + rows + '</table></div><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" data-act="printCodes">列印</button><button class="btn" data-act="dlCodes">📄 下載啟用碼（Word）</button><button class="btn ghost" data-act="mclose">我已抄下</button></div>',
+    { mclose: closeModal, printCodes: function () { window.print(); }, dlCodes: function () {
+      if (!window.NGPDocx) { toast('下載功能還沒載入完成，請重新整理後再試', 'err'); return; }
+      var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+      window.NGPDocx.downloadCodes(created, (S.settings && S.settings.SchoolName) || '', '啟用碼_' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '_' + created.length + '人.docx');
+      toast('已下載。檔案內有啟用碼，請妥善保管、用完請銷毀');
+    } });
 }
 
 // ───────── 事件 ─────────
