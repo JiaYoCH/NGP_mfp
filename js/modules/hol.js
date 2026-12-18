@@ -29,7 +29,7 @@ A.registerModule({
   topNavIf: can,
   tabs: function () { return [{ id: 'main', label: '🗓 放假／補班' }]; },
   load: async function () { if (!can(A.S.user)) { st.rows = []; return; } await reload(); },
-  render: function () { return can(A.S.user) ? view() : emptyMsg('只有主任與創建者可以設定放假／補班。'); },
+  render: function () { return can(A.S.user) ? view() : emptyMsg('您沒有設定放假／補班的權限（創建者或主任可以在「人員」為您勾選開放）。'); },
   actions: {
     holDel: async function (el) { await C('remove', { dates: [el.dataset.d] }); await reload(); A.renderView(); }
   },

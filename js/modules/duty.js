@@ -251,7 +251,7 @@ function make(K) {
     catch (e) { Object.keys(old).forEach(function (k) { row[k] = old[k]; }); delete row._busy; }
     renderRoll();
   }
-  // 學校自己設定的放假／補班（主任、加置人員在「放假／補班」分頁設定）會蓋過政府的國定假日資料
+  // 學校自己設定的放假／補班（被勾選開放「放假／補班」的人在「放假／補班」頁設定）會蓋過政府的國定假日資料
   function holInfo(ds) {
     var o = st.ovr, b = HOLBASE(ds);
     if (o && o.off[ds] !== undefined) { var f = {}; f[ds] = o.off[ds] || '放假'; return { ok: true, off: f, work: {}, school: true }; }
