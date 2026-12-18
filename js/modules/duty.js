@@ -42,6 +42,30 @@ function holLoad(y) {
 }
 function holInfo(ds) { var h = HOL[ds.slice(0, 4)]; if (!h || !h.ok) return null; return h; }
 var HOLBASE = holInfo;
+// 放假／補班的假別（兩個頁面共用）：順序＝補假、颱風假、彈性放假、彈性補班、補班、其他假別；「放假」是舊資料的名稱
+var HT = {
+  TYPES: ['補假', '颱風假', '彈性放假', '彈性補班', '補班', '其他假別'],
+  isWork: function (t) { return t === '補班' || t === '彈性補班'; },
+  bad: function (d) { return d.type === '其他假別' && !String(d.name || '').trim(); },
+  page: function (submit, del, rows, today, wdName) {
+    var h = '<form class="card" data-submit="' + submit + '"><h3 style="margin-top:0">🗓 新增放假／補班</h3><p class="muted" style="margin-top:0">政府的國定假日（月曆上的紅字）本來就會自動休息。這裡可以另外設定學校自己的日子：<b>補假、颱風假、彈性放假</b>＝休息日；<b>彈性補班、補班</b>＝要上班的日子（例如週六補班，或國定假日仍要上班）；都不是的選<b>其他假別</b>並填寫名稱。設定會蓋過政府的假日資料，<b>行事曆、課後班與寒暑假的排班表、點名接送、快速排班都會跟著用</b>。</p>' +
+      '<div class="grid2">' + field('假別', 'type', '補假', { type: 'select', options: HT.TYPES, req: true }) + field('說明（選填）', 'note', '', { placeholder: '例如：校慶補休' }) + '</div>' +
+      '<div data-holname style="display:none">' + field('假別名稱（選「其他假別」時必填）', 'name', '', { ph: '例如：停課、校外教學', max: 20 }) + '</div>' +
+      '<div class="grid2">' + field('開始日期', 'from', today, { type: 'date', req: true }) + field('結束日期', 'to', today, { type: 'date', req: true }) + '</div>' +
+      '<button class="btn" type="submit">新增</button></form>' +
+      '<div class="sectitle">已設定的放假／補班（' + rows.length + ' 天）</div>';
+    if (!rows.length) return h + emptyMsg('還沒有設定。');
+    return h + '<div class="card scroll"><table class="tbl"><tr><th>日期</th><th>假別</th><th>說明</th><th>設定人</th><th></th></tr>' + rows.map(function (r) {
+      return '<tr><td>' + esc(r.Date) + '（' + wdName(r.Date) + '）</td><td>' + (HT.isWork(r.Type) ? '<span class="badge ok">' + esc(r.Type) + '（上班）</span>' : '<span class="badge warn">' + esc(r.Type === '其他假別' ? '其他' : r.Type) + '</span>') + '</td><td>' + esc(r.Note || '') + '</td><td>' + esc(r.By || '') + '</td><td><button class="btn ghost sm" data-act="' + del + '" data-d="' + esc(r.Date) + '">取消</button></td></tr>';
+    }).join('') + '</table></div>';
+  }
+};
+document.addEventListener('change', function (e) {
+  var t = e.target; if (!t || t.name !== 'type' || !t.form || !t.form.querySelector('[data-holname]')) return;
+  var box = t.form.querySelector('[data-holname]'), inp = box.querySelector('input'), on = t.value === '其他假別';
+  box.style.display = on ? '' : 'none'; inp.required = on; if (!on) inp.value = '';
+});
+
 
 function fmtDate(d) { var p = String(d).split('-'), w = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); return p[0] + '/' + p[1] + '/' + p[2] + '（' + WD[w] + '）'; }
 function hm(s) { return s ? String(s).slice(11, 16) : ''; }
@@ -262,21 +286,13 @@ function make(K) {
   async function loadDays() {
     try { var r = await Q('dayList'); st.days = r.rows || []; } catch (e) { st.days = st.days || []; }
     st.ovr = { off: {}, work: {} };
-    st.days.forEach(function (x) { (x.Type === '補班' ? st.ovr.work : st.ovr.off)[x.Date] = x.Note || ''; });
+    st.days.forEach(function (x) { (HT.isWork(x.Type) ? st.ovr.work : st.ovr.off)[x.Date] = x.Note || x.Type; });
     if (window.App.hol && window.App.hol.setSchool) window.App.hol.setSchool(st.days);
   }
   function wdName(ds) { return WD[new Date(ds + 'T00:00:00Z').getUTCDay()]; }
   function viewDayoff() {
     var rows = st.days || [], today = localToday();
-    var h = '<form class="card" data-submit="daySave"><h3 style="margin-top:0">🗓 新增放假／補班</h3><p class="muted" style="margin-top:0">政府的國定假日（月曆上的紅字）本來就會自動休息。這裡可以另外設定：<b>放假</b>＝學校自己加的休息日（例如彈性放假、停班）；<b>補班</b>＝學校要上班的日子（例如週六補班，或國定假日仍要上班）。設定會蓋過政府的假日資料，排班表、點名接送、快速排班都會跟著用。</p>' +
-      '<div class="grid2">' + field('類型', 'type', '放假', { type: 'select', options: ['放假', '補班'], req: true }) + field('說明（選填）', 'note', '', { placeholder: '例如：補班、校慶補休' }) + '</div>' +
-      '<div class="grid2">' + field('開始日期', 'from', today, { type: 'date', req: true }) + field('結束日期', 'to', today, { type: 'date', req: true }) + '</div>' +
-      '<button class="btn" type="submit">新增</button></form>' +
-      '<div class="sectitle">已設定的放假／補班（' + rows.length + ' 天）</div>';
-    if (!rows.length) return h + emptyMsg('還沒有設定。');
-    return h + '<div class="card scroll"><table class="tbl"><tr><th>日期</th><th>類型</th><th>說明</th><th>設定人</th><th></th></tr>' + rows.map(function (r) {
-      return '<tr><td>' + esc(r.Date) + '（' + wdName(r.Date) + '）</td><td>' + (r.Type === '補班' ? '<span class="badge ok">補班（上班）</span>' : '<span class="badge warn">放假</span>') + '</td><td>' + esc(r.Note || '') + '</td><td>' + esc(r.By || '') + '</td><td><button class="btn ghost sm" data-act="dayDel" data-d="' + esc(r.Date) + '">取消</button></td></tr>';
-    }).join('') + '</table></div>';
+    return HT.page('daySave', 'dayDel', rows, today, wdName);
   }
   function viewRollSet() {
     if (!st.rset) return emptyMsg('載入中…');
@@ -691,7 +707,7 @@ function make(K) {
       subSave: async function (f) { var d = formData(f); A.closeModal(); await C('setSub', { shiftId: d.shiftId, subUserId: d.subUserId }); A.refresh(); },
       daySave: async function (f) {
         var d = formData(f); if (d.to < d.from) { toast('結束日期不能早於開始日期'); return; }
-        await C('daySave', { type: d.type, from: d.from, to: d.to, note: d.note }); await loadDays(); A.renderView();
+        if (HT.bad(d)) { toast('選「其他假別」時，請填寫假別名稱'); return; } await C('daySave', { type: d.type, from: d.from, to: d.to, note: d.note, name: d.name }); await loadDays(); A.renderView();
       },
       shiftAdd: async function (f) {
         var d = formData(f), noAide = !!(f.noAide && f.noAide.checked);
@@ -747,11 +763,12 @@ make({ id: 'asc', name: '課後班簽到', slots: ['1H', '2H'], needOut: false }
 make({ id: 'vac', name: '寒暑假簽到', slots: ['全日'], needOut: true });
 // 行事曆也要用國定假日資料，而且要含學校自己設定的放假／補班（所有人都讀得到 hol.list）
 var SCH = { off: {}, work: {}, ready: false };
-function schoolSet(rows) { SCH.off = {}; SCH.work = {}; (rows || []).forEach(function (x) { (x.Type === '補班' ? SCH.work : SCH.off)[x.Date] = x.Note || ''; }); SCH.ready = true; }
+function schoolSet(rows) { SCH.off = {}; SCH.work = {}; (rows || []).forEach(function (x) { (HT.isWork(x.Type) ? SCH.work : SCH.off)[x.Date] = x.Note || x.Type; }); SCH.ready = true; }
 function holInfoAll(ds) {
   if (SCH.off[ds] !== undefined) { var f = {}; f[ds] = SCH.off[ds] || '放假'; return { ok: true, off: f, work: {}, school: true }; }
   if (SCH.work[ds] !== undefined) { var w = {}; w[ds] = SCH.work[ds] || '補班'; return { ok: true, off: {}, work: w, school: true }; }
   return holInfo(ds);
 }
+window.App.holUi = HT;
 window.App.hol = { load: function (y) { return Promise.all([holLoad(y), window.App.api('hol.list').then(function (r) { schoolSet(r.rows); }, function () { SCH.ready = true; })]); }, info: holInfoAll, ready: function () { return SCH.ready; }, setSchool: schoolSet };
 })();
