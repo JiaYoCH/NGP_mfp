@@ -216,7 +216,7 @@ function make(K) {
   // ── 點名板與接送紀錄 ──
   function dAdd(ds, n) { var p = ds.split('-'), t = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)); return t.getUTCFullYear() + '-' + (t.getUTCMonth() < 9 ? '0' : '') + (t.getUTCMonth() + 1) + '-' + (t.getUTCDate() < 10 ? '0' : '') + t.getUTCDate(); }
   function wdOf(ds) { var p = ds.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); }
-  function isWorkday(ds) { var w = wdOf(ds); return w >= 1 && w <= 5; }
+  function isWorkday(ds) { var w = wdOf(ds); return (w >= 1 && w <= 5) || !!(st.ovr && st.ovr.work[ds] !== undefined); } // 週一到五，加上學校設定的補班日
   function mondayOf(ds) { var w = wdOf(ds); return dAdd(ds, w === 0 ? -6 : 1 - w); }
   async function loadRoll() {
     var today = localToday(), staff = cn('roster');
@@ -230,15 +230,15 @@ function make(K) {
     if (st.rollErr) return '<div class="note">' + esc(st.rollErr) + '</div>';
     if (!st.roll) return emptyMsg('載入中…');
     var d = st.roll, staff = d.isStaff, mon = mondayOf(st.rollDate), bar = '';
-    for (var i = 0; i < 5; i++) {
-      var ds = dAdd(mon, i), hi = holInfo(ds), off = !!(hi && hi.off[ds] !== undefined), on = ds === st.rollDate, dis = !staff && ds !== d.today;
-      bar += '<button class="btn sm' + (on ? '' : ' ghost') + '" data-act="rollDay" data-d="' + ds + '"' + (dis ? ' disabled' : '') + '>週' + WD[i + 1] + ' ' + ds.slice(5).replace('-', '/') + (off ? '（放假）' : '') + (ds === d.today ? '・今天' : '') + '</button>';
+    for (var i = 0; i < 7; i++) {
+      var ds = dAdd(mon, i); if (i >= 5 && !isWorkday(ds)) continue; var hi = holInfo(ds), off = !!(hi && hi.off[ds] !== undefined), on = ds === st.rollDate, dis = !staff && ds !== d.today;
+      bar += '<button class="btn sm' + (on ? '' : ' ghost') + '" data-act="rollDay" data-d="' + ds + '"' + (dis ? ' disabled' : '') + '>週' + WD[(i + 1) % 7] + ' ' + ds.slice(5).replace('-', '/') + (off ? '（放假）' : '') + (ds === d.today ? '・今天' : '') + '</button>';
     }
     var nav = staff ? '<button class="btn sm ghost" data-act="rollWeek" data-n="-1">‹ 上週</button><button class="btn sm ghost" data-act="rollWeek" data-n="0">本週</button><button class="btn sm ghost" data-act="rollWeek" data-n="1">下週 ›</button>' : '';
     var hi2 = holInfo(st.rollDate), offDay = hi2 && hi2.off[st.rollDate] !== undefined;
     return '<div class="muted" style="margin:0 2px 8px">這是學生個人資料，僅供當班使用，請勿外流。選擇後會自動儲存。</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + nav + '</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + bar + '</div>' +
       (offDay ? '<div class="note" style="margin-bottom:10px">這天是國定假日／休息日（' + esc(hi2.off[st.rollDate] || '放假') + '），一般不用點名。</div>' : '') +
-      (!isWorkday(st.rollDate) ? '<div class="note" style="margin-bottom:10px">今天不是上班日（週一到週五），點名板不開放填寫。</div>' : '') +
+      (!isWorkday(st.rollDate) ? '<div class="note" style="margin-bottom:10px">這天不是上班日（週一到週五或補班日），點名板不開放填寫。</div>' : '') +
       '<div id="rollsum" style="margin:0 2px 8px"></div><div id="rolltbl"></div>';
   }
   function rollNote(r) { var a = []; if (r.Freq) a.push(chip('常客', 'st-逾期')); if (r.LateCount) a.push('<span class="muted">超時 ' + r.LateCount + ' 次</span>'); if (r.Alert) a.push('<span class="muted">⚠ ' + esc(r.Alert) + '</span>'); return a.join(' '); }
