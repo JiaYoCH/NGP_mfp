@@ -30,7 +30,7 @@ function permBox(u) {
 
 // ───────── 與後端溝通 ─────────
 // ───────── 讀取快取：看過的畫面再回去時先秒開舊資料，同時在背景向後台要最新的，有變動才更新畫面 ─────────
-var READ_RE = /^(library\.(books|mine|events|staffData|history|stockLog)|(asc|vac)\.(overview|schedule|people|students|records|rollList|rollRoster|dayList)|notice\.list|fb\.(list|file)|circ\.(list|units)|backup\.status|dir\.list|cal\.list|users|getSettings)$/;
+var READ_RE = /^(library\.(books|mine|events|staffData|history|stockLog)|(asc|vac)\.(overview|schedule|people|records|rollList|rollRoster|dayList)|notice\.list|fb\.(list|file)|circ\.(list|units)|backup\.status|dir\.list|cal\.list|users|getSettings)$/;
 var RCACHE = {}, RCACHE_MAX_AGE = 600000, RCACHE_FRESH = 300;
 function cacheClear() { RCACHE = {}; }
 function api(action, params) {
