@@ -10,7 +10,7 @@ function C(a, p) { return A.call('hol.' + a, p || {}); }
 function can(u) { return !!(u && u.Can && u.Can.indexOf('holidays') >= 0); }
 function today() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
 function wdName(ds) { return WD[new Date(ds + 'T00:00:00Z').getUTCDay()]; }
-async function reload() { st.rows = (await A.api('hol.list')).rows || []; }
+async function reload() { st.rows = (await A.api('hol.list')).rows || []; if (A.hol && A.hol.setSchool) A.hol.setSchool(st.rows); }
 function view() {
   var rows = st.rows || [];
   var h = '<form class="card" data-submit="holSave"><h3 style="margin-top:0">🗓 新增放假／補班</h3><p class="muted" style="margin-top:0">政府的國定假日（月曆上的紅字）本來就會自動休息。這裡可以另外設定：<b>放假</b>＝學校自己加的休息日（例如彈性放假、停班）；<b>補班</b>＝學校要上班的日子（例如週六補班，或國定假日仍要上班）。設定會蓋過政府的假日資料，<b>課後班與寒暑假的排班表、點名接送、快速排班都會跟著用</b>。</p>' +

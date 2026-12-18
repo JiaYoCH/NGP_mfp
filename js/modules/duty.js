@@ -263,6 +263,7 @@ function make(K) {
     try { var r = await Q('dayList'); st.days = r.rows || []; } catch (e) { st.days = st.days || []; }
     st.ovr = { off: {}, work: {} };
     st.days.forEach(function (x) { (x.Type === '補班' ? st.ovr.work : st.ovr.off)[x.Date] = x.Note || ''; });
+    if (window.App.hol && window.App.hol.setSchool) window.App.hol.setSchool(st.days);
   }
   function wdName(ds) { return WD[new Date(ds + 'T00:00:00Z').getUTCDay()]; }
   function viewDayoff() {
@@ -744,5 +745,13 @@ function make(K) {
 
 make({ id: 'asc', name: '課後班簽到', slots: ['1H', '2H'], needOut: false });
 make({ id: 'vac', name: '寒暑假簽到', slots: ['全日'], needOut: true });
-window.App.hol = { load: holLoad, info: holInfo }; // 行事曆也要用國定假日資料
+// 行事曆也要用國定假日資料，而且要含學校自己設定的放假／補班（所有人都讀得到 hol.list）
+var SCH = { off: {}, work: {}, ready: false };
+function schoolSet(rows) { SCH.off = {}; SCH.work = {}; (rows || []).forEach(function (x) { (x.Type === '補班' ? SCH.work : SCH.off)[x.Date] = x.Note || ''; }); SCH.ready = true; }
+function holInfoAll(ds) {
+  if (SCH.off[ds] !== undefined) { var f = {}; f[ds] = SCH.off[ds] || '放假'; return { ok: true, off: f, work: {}, school: true }; }
+  if (SCH.work[ds] !== undefined) { var w = {}; w[ds] = SCH.work[ds] || '補班'; return { ok: true, off: {}, work: w, school: true }; }
+  return holInfo(ds);
+}
+window.App.hol = { load: function (y) { return Promise.all([holLoad(y), window.App.api('hol.list').then(function (r) { schoolSet(r.rows); }, function () { SCH.ready = true; })]); }, info: holInfoAll, ready: function () { return SCH.ready; }, setSchool: schoolSet };
 })();

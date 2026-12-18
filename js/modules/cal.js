@@ -22,7 +22,7 @@ async function reload() {
   if (!st.cls) st.cls = st.d.myClass || (st.d.classes[0] || '');
   // 國定假日與「我的排班」不擋畫面：行事曆先顯示，這些資料到了再補上
   var h = hol(), y = +m.slice(0, 4);
-  if (!(h.info && h.info(m + '-01'))) h.load(y).catch(function () {}).then(function () { if (st.month === m && calAlive()) A.renderView(); });
+  h.load(y).catch(function () {}).then(function () { if (st.month === m && calAlive()) A.renderView(); });
   if (st.scope === 'me') ['asc', 'vac'].forEach(function (k) {
     A.api(k + '.schedule', r).then(function (d) { return d.rows || []; }, function () { return []; }).then(function (rows) {
       if (st.month !== m || st.scope !== 'me') return;
