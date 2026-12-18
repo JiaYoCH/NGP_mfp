@@ -50,7 +50,7 @@ var HT = {
   page: function (submit, del, rows, today, wdName) {
     var h = '<form class="card" data-submit="' + submit + '"><h3 style="margin-top:0">🗓 新增放假／補班</h3><p class="muted" style="margin-top:0">政府的國定假日（月曆上的紅字）本來就會自動休息。這裡可以另外設定學校自己的日子：<b>補假、颱風假、彈性放假</b>＝休息日；<b>彈性補班、補班</b>＝要上班的日子（例如週六補班，或國定假日仍要上班）；都不是的選<b>其他假別</b>並填寫名稱。設定會蓋過政府的假日資料，<b>行事曆、課後班與寒暑假的排班表、點名接送、快速排班都會跟著用</b>。</p>' +
       '<div class="grid2">' + field('假別', 'type', '補假', { type: 'select', options: HT.TYPES, req: true }) + field('說明（選填）', 'note', '', { placeholder: '例如：校慶補休' }) + '</div>' +
-      '<div data-holname style="display:none">' + field('假別名稱（選「其他假別」時必填）', 'name', '', { ph: '例如：停課、校外教學', max: 20 }) + '</div>' +
+      '<div data-holname style="display:none">' + field('假別名稱', 'name', '', { ph: '例如：停課、校外教學', max: 20 }).replace('</span>', '<em>*</em></span>') + '</div>' +
       '<div class="grid2">' + field('開始日期', 'from', today, { type: 'date', req: true }) + field('結束日期', 'to', today, { type: 'date', req: true }) + '</div>' +
       '<button class="btn" type="submit">新增</button></form>' +
       '<div class="sectitle">已設定的放假／補班（' + rows.length + ' 天）</div>';
