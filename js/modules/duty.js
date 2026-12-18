@@ -96,17 +96,18 @@ function zipStore(files) {
 }
 function xmlEsc(v) { return String(v === undefined || v === null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''); }
 function colName(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
-function sheetXml(rows) {
-  var maxLen = []; rows.forEach(function (r) { r.forEach(function (v, i) { var l = 0; String(v === undefined || v === null ? '' : v).split('').forEach(function (ch) { l += ch.charCodeAt(0) > 255 ? 2 : 1; }); maxLen[i] = Math.max(maxLen[i] || 8, Math.min(l + 2, 50)); }); });
-  var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' + maxLen.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>';
+function sheetXml(rows, o) {
+  o = o || {}; var hdr = o.hdr || 0, w0 = o.w0 || 0, w1 = o.w1 === undefined ? rows.length - 1 : o.w1; // hdr＝標題列（粗體）；w0～w1＝算欄寬的列
+  var maxLen = []; rows.forEach(function (r, rIdx) { if (rIdx < w0 || rIdx > w1) return; r.forEach(function (v, i) { var l = 0; String(v === undefined || v === null ? '' : v).split('').forEach(function (ch) { l += ch.charCodeAt(0) > 255 ? 2 : 1; }); maxLen[i] = Math.max(maxLen[i] || 8, Math.min(l + 2, 50)); }); });
+  var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0">' + (hdr === 0 ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : '') + '</sheetView></sheetViews><cols>' + maxLen.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>';
   rows.forEach(function (r, ri) {
     x += '<row r="' + (ri + 1) + '">' + r.map(function (v, ci) {
-      var ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
+      var ref = colName(ci) + (ri + 1), st = ri === hdr ? ' s="1"' : '';
       if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>';
       return '<c r="' + ref + '" t="inlineStr"' + st + '><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
     }).join('') + '</row>';
   });
-  return x + '</sheetData></worksheet>';
+  return x + '</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>';
 }
 // sheets: [{ name, rows }]
 function downloadXlsx(name, sheets) {
@@ -116,7 +117,7 @@ function downloadXlsx(name, sheets) {
   var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
   var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFCE9C8"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   var files = [{ name: '[Content_Types].xml', data: ct }, { name: '_rels/.rels', data: rels }, { name: 'xl/workbook.xml', data: wb }, { name: 'xl/_rels/workbook.xml.rels', data: wbRels }, { name: 'xl/styles.xml', data: styles }];
-  sheets.forEach(function (s, i) { files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(s.rows) }); });
+  sheets.forEach(function (s, i) { files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(s.rows, s.opt) }); });
   var a = document.createElement('a'); a.href = URL.createObjectURL(zipStore(files)); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
 }
 function chip(text, cls) { return '<span class="chip ' + (cls || '') + '">' + esc(text) + '</span>'; }
@@ -309,7 +310,7 @@ function make(K) {
         (L.length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + L.map(function (x) { return '<span class="chip">' + esc(x.Class) + ' ' + esc(x.Name) + ' <button type="button" class="btn link" data-act="rsRemove" data-k="' + esc(x.Key) + '" title="移出" aria-label="移出' + esc(x.Name) + '">✕</button></span>'; }).join('') + '</div>' : '<div class="muted" style="margin-top:4px">還沒有學生</div>') + '</div>';
     }).join('') : '<div class="muted">還沒有分班</div>') + '</div>';
     return pick + cur +
-      (me().Role <= 1 ? '<div class="card"><h3>匯出與學期結算</h3><p class="muted" style="margin-top:0">「常客」＝超時接送累積 ' + (st.roll ? st.roll.freqN : 5) + ' 次以上，整學期累積。學期結束後請先匯出，再清除紀錄讓次數歸零。</p><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0"><span>從</span><input type="date" id="rxf" value="' + esc(st.rx.from) + '"></label><label class="f" style="margin:0"><span>到</span><input type="date" id="rxt" value="' + esc(st.rx.to) + '"></label><button class="btn ghost" data-act="rsExport">⬇ 匯出 CSV</button><button class="btn ghost" data-act="rsClear" style="color:var(--rose)">學期結算：清除紀錄</button></div></div>' : '');
+      (me().Role <= 1 ? '<div class="card"><h3>匯出與學期結算</h3><p class="muted" style="margin-top:0">「常客」＝超時接送累積 ' + (st.roll ? st.roll.freqN : 5) + ' 次以上，整學期累積。學期結束後請先匯出，再清除紀錄讓次數歸零。</p><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0"><span>從</span><input type="date" id="rxf" value="' + esc(st.rx.from) + '"></label><label class="f" style="margin:0"><span>到</span><input type="date" id="rxt" value="' + esc(st.rx.to) + '"></label><button class="btn ghost" data-act="rsExport">⬇ 匯出 Excel</button><button class="btn ghost" data-act="rsClear" style="color:var(--rose)">學期結算：清除紀錄</button></div></div>' : '');
   }
   function updRollSet() { var n = Object.keys(st.rsel).filter(function (k) { return st.rsel[k]; }).length, e = $('#rscount'), bt = $('#rsaddbtn'); if (e) e.textContent = '已勾選 ' + n + ' 位'; if (bt) bt.textContent = n ? '加入教室（' + n + ' 位）' : '加入教室'; document.querySelectorAll('.rs-all').forEach(function (a) { var l = document.querySelectorAll('.rs-one:not([disabled])[data-c="' + a.dataset.c + '"]'), c = 0; l.forEach(function (x) { if (x.checked) c++; }); a.checked = l.length > 0 && c === l.length; a.indeterminate = c > 0 && c < l.length; }); }
   function renderRollSet() { A.renderView(); }
@@ -423,7 +424,7 @@ function make(K) {
   function recSummary() { var q = recQ(); return st.rec.summary.filter(function (x) { return !q || x.Name.toLowerCase().indexOf(q) >= 0; }); }
   function viewRecords() {
     var f = st.rf, r = st.rec, staff = !!(r && r.isStaff), canRev = !!(r && r.canReview);
-    var h = '<div class="rectool"><div class="rt-d"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"></div><div class="rt-b"><button class="btn sm" data-act="recGo">查詢</button><button class="btn ghost sm" data-act="recMonth" data-n="0">本月</button><button class="btn ghost sm" data-act="recMonth" data-n="-1">上個月</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button><button class="btn ghost sm" data-act="recCsv">⬇ 匯出 CSV</button>' + (staff ? '<button class="btn ghost sm" data-act="recConfirm">📝 簽到確認表（Word）</button>' : '') + ((r && r.canPayroll) ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div></div>';
+    var h = '<div class="rectool"><div class="rt-d"><input type="date" id="rff" value="' + esc(f.from) + '"><input type="date" id="rft" value="' + esc(f.to) + '"></div><div class="rt-b"><button class="btn sm" data-act="recGo">查詢</button><button class="btn ghost sm" data-act="recMonth" data-n="0">本月</button><button class="btn ghost sm" data-act="recMonth" data-n="-1">上個月</button><button class="btn sm" data-act="recXlsx">⬇ Excel</button>' + (staff ? '<button class="btn ghost sm" data-act="recConfirm">📝 簽到確認表（Word）</button>' : '') + ((r && r.canPayroll) ? '<button class="btn ghost sm" data-act="payroll">💰 計算薪資</button>' : '') + '</div></div>';
     if (!r) return h + emptyMsg('載入中…');
     if (!staff) h += '<div class="muted" style="margin:0 2px 8px">這裡只會顯示您自己的簽到紀錄。</div>';
     var pend = canRev ? r.rows.filter(function (x) { return x.Review === '待核可'; }) : [];
@@ -456,7 +457,7 @@ function make(K) {
     '注意事項': 'Alert', '注意事項（過敏、特殊要求等）': 'Alert', '特別注意': 'Alert', '備註': 'Note' };
   function viewStuAdm() {
     var h = '<form class="card" data-submit="stuImport"><h3 style="margin-top:0">📥 匯入學生名冊</h3><p class="muted" style="margin-top:0">請整理成 Excel 後另存為 CSV（第一列是欄位名稱）：<b>班級、學生姓名、父親姓名、父親電話、母親姓名、母親電話、其他聯絡方式、注意事項、備註</b>（欄位順序可以不同，系統依欄位名稱對應）。「課後班」和「寒暑假簽到」共用同一份名冊。</p>' +
-      '<div class="row" style="margin-bottom:10px"><button type="button" class="btn ghost sm" data-act="stuTpl">⬇ 下載範本</button><input type="file" id="stufile" accept=".csv,.txt"></div>' +
+      '<div class="row" style="margin-bottom:10px"><button type="button" class="btn ghost sm" data-act="stuTpl">⬇ 下載範本</button><input type="file" id="stufile" accept=".xlsx,.csv,.txt"></div>' +
       '<label class="f"><span>或把內容貼在這裡</span><textarea id="stutext" name="text" rows="5"></textarea></label><div class="muted" id="stuprev" style="margin-bottom:10px"></div>' +
       '<div class="row" style="margin-bottom:10px"><label class="row" style="gap:6px"><input type="radio" name="mode" value="replace" checked> 取代整份名冊</label><label class="row" style="gap:6px"><input type="radio" name="mode" value="append"> 接在現有名冊後面</label></div><button class="btn" id="stuimpbtn" disabled>匯入</button></form>';
     h += '<div class="sectitle">目前名冊（' + (st.stu ? st.stu.length : 0) + ' 位）</div><div class="toolbar"><input id="stuaq" type="search" placeholder="搜尋學生、家長、班級" value="' + esc(st.stuAdmQ) + '"><button class="btn" data-act="stuNew">＋ 新增學生</button></div><div id="stuadmlist"></div>';
@@ -553,7 +554,7 @@ function make(K) {
       else if (id === 'rfs') { st.rs = e.target.value; renderRecList(); }
       else if (id === 'rff') st.rf.from = e.target.value;
       else if (id === 'rft') st.rf.to = e.target.value;
-      else if (id === 'stufile' && e.target.files[0]) { var fr = new FileReader(); fr.onload = function () { var t = A.decodeBuf(fr.result); $('#stutext').value = t; prepImport(t); }; fr.readAsArrayBuffer(e.target.files[0]); }
+      else if (id === 'stufile' && e.target.files[0]) { var fr = new FileReader(); fr.onload = function () { var go = function (t) { $('#stutext').value = t; prepImport(t); }; if (window.NGPXlsx && NGPXlsx.isXlsx(fr.result)) NGPXlsx.toText(fr.result).then(go, function (er) { toast(er.message || '讀不了這個 Excel 檔', 'err'); }); else go(A.decodeBuf(fr.result)); }; fr.readAsArrayBuffer(e.target.files[0]); }
     },
     actions: {
       rollDay: async function (el) { st.rollDate = el.dataset.d; await A.refresh(); },
@@ -573,7 +574,7 @@ function make(K) {
       rsExport: async function () {
         if (!st.rx.from || !st.rx.to) { toast('請選擇日期範圍'); return; }
         var r = await C('rollExport', { from: st.rx.from, to: st.rx.to });
-        download(K.name + '點名接送紀錄_' + st.rx.from + '_' + st.rx.to + '.csv', [['日期', '教室', '班級', '學生姓名', '出席狀況', '是否超時接送', '接送人', '註記', '填寫人']].concat(r.rows.map(function (x) { return [x.Date, x.Room, x.Class, x.Name, x.Status, x.Late, x.PickBy, x.Note, x.By]; })));
+        downloadXlsx(K.name + '點名接送紀錄_' + st.rx.from + '_' + st.rx.to + '.xlsx', [{ name: '點名接送紀錄', rows: [['日期', '教室', '班級', '學生姓名', '出席狀況', '是否超時接送', '接送人', '註記', '填寫人']].concat(r.rows.map(function (x) { return [x.Date, x.Room, x.Class, x.Name, x.Status, x.Late, x.PickBy, x.Note, x.By]; })) }]);
         toast('已匯出 ' + r.rows.length + ' 筆');
       },
       dayDel: async function (el) { await C('dayDelete', { dates: [el.dataset.d] }); await loadDays(); A.renderView(); },
@@ -672,29 +673,16 @@ function make(K) {
           return { name: n, rows: rows, total: K.needOut ? '共 ' + L.length + ' 次：' + (fullD ? fullD + ' 日' : '') + (fullD && partH ? ' ＋ ' : '') + (partH ? partH + 'h' : '') + (!fullD && !partH ? '0' : '') + (noOut ? '（另有 ' + noOut + ' 筆沒簽退，時數未計）' : '') : '共 ' + L.length + ' 次' + (!ok ? '' : '，' + h + ' 小時') };
         });
         var f = st.rec.from.replace(/-/g, '/'), t = st.rec.to.replace(/-/g, '/');
-        window.NGPDocx.downloadConfirm(groups, { school: (A.S.settings && A.S.settings.SchoolName) || '', title: K.name.replace(/簽到$/, '') + '簽到確認表', period: f + ' ～ ' + t, needOut: !!K.needOut }, K.name.replace(/簽到$/, '') + '簽到確認表_' + st.rec.from + '_' + st.rec.to + '.docx');
+        var heads = K.needOut ? ['日期', '時段', '教室', '簽到', '簽退', '時數', '備註'] : ['日期', '時段', '教室', '簽到', '時數', '備註'], used = {};
+        var sheets = groups.map(function (g) {
+          var nm = String(g.name).replace(/[\\\/\?\*\[\]:]/g, '').slice(0, 28) || '人員', k = nm, c = 1; while (used[k]) k = nm + (++c); used[k] = 1;
+          var rows = [[(A.S.settings && A.S.settings.SchoolName) || ''], [K.name.replace(/簽到$/, '') + '簽到確認表'], ['姓名：' + g.name + '　　期間：' + f + ' ～ ' + t], [], heads].concat(g.rows, [[], [g.total], [], ['以上簽到紀錄經本人核對無誤。'], [], ['教師簽名：＿＿＿＿＿＿＿＿＿＿　　日期：＿＿＿＿年＿＿月＿＿日'], [], ['主任核章：＿＿＿＿＿＿＿＿＿＿']]);
+          return { name: k, rows: rows, opt: { hdr: 4, w0: 4, w1: 4 + g.rows.length } };
+        });
+        downloadXlsx(K.name.replace(/簽到$/, '') + '簽到確認表_' + st.rec.from + '_' + st.rec.to + '.xlsx', sheets);
         toast('已下載 ' + order.length + ' 人的確認表' + (pend ? '（另有 ' + pend + ' 筆補打卡待核可，未列入）' : ''));
       },
-      recCsv: function () {
-        if (!st.rec) return;
-        var head = ['日期', '時段', '教室', '排班人員', '代課人員', '實際簽到者', '簽到時間', '簽到方式', '補打卡原因'].concat(K.needOut ? ['簽退時間', '簽退方式', '補簽退原因'] : []).concat(['狀態']);
-        download(K.name + '簽到紀錄_' + st.rec.from + '_' + st.rec.to + '.csv', [head].concat(recFiltered().map(function (x) {
-          return [x.Date, x.Slot, x.Room, x.Name, x.SubName, x.SignerName, x.InAt, x.InMode, x.InReason].concat(K.needOut ? [x.OutAt, x.OutMode, x.OutReason] : []).concat([x.State]);
-        })));
-      },
-      payroll: async function () {
-        var f = st.rf, r = await A.api(K.id + '.payroll', { from: f.from, to: f.to }), vac = K.id === 'vac';
-        var sheet = function (L, tot, who) {
-          var rows = [['班級', who].concat(vac ? ['天數'] : []).concat(['時數', '時薪', '小計'])];
-          L.forEach(function (t) { rows.push([t.Room, t.Name].concat(vac ? [t.Days] : []).concat([t.Hours, t.Rate, t.Amount])); });
-          rows.push(['合計', ''].concat(vac ? [tot.Days] : []).concat([tot.Hours, '', tot.Amount])); return rows;
-        };
-        if (!r.teachers.length && !r.aides.length) { toast('這段期間沒有已簽到的班，沒有可計算的薪資'); return; }
-        downloadXlsx(K.name + '計算薪資_' + r.from + '_' + r.to + '.xlsx', [{ name: '教師薪資', rows: sheet(r.teachers, r.teacherTotal, '教師姓名') }, { name: '學助薪資', rows: sheet(r.aides, r.aideTotal, '學助姓名') }]);
-        toast('已匯出計算薪資' + (r.pending ? '（另有 ' + r.pending + ' 筆補打卡還沒核可，未計入）' : '') + (!r.rates.teacher && !r.rates.aide ? '；時薪還是 0，請到「系統管理」設定時薪' : ''));
-      },
-      review: async function (el) { await C('review', { signId: el.dataset.id, decision: el.dataset.d }); await loadRec(); A.renderView(); },
-      stuTpl: function () { download('學生名冊範本.csv', [['班級', '學生姓名', '父親姓名', '父親電話', '母親姓名', '母親電話', '其他聯絡方式', '注意事項', '備註'], ['企鵝班', '王小明', '王大明', '0912-345-678', '李美麗', '0933-222-111', '阿嬤 0955-111-222', '花生過敏，不能吃堅果類', '下課由爺爺接'], ['松鼠班', '李小華', '', '', '李美麗', '0933-222-111', '', '', '']]); },
+      stuTpl: function () { downloadXlsx('學生名冊範本.xlsx', [{ name: '學生名冊', rows: [['班級', '學生姓名', '父親姓名', '父親電話', '母親姓名', '母親電話', '其他聯絡方式', '注意事項', '備註'], ['企鵝班', '王小明', '王大明', '0912-345-678', '李美麗', '0933-222-111', '阿嬤 0955-111-222', '花生過敏，不能吃堅果類', '下課由爺爺接'], ['松鼠班', '李小華', '', '', '李美麗', '0933-222-111', '', '', '']] }]); },
       stuNew: function () { stuForm({}); },
       stuEdit: function (el) { stuForm(st.stu.filter(function (r) { return r.StuID === el.dataset.id; })[0] || {}); },
       stuShow: async function (el) { var id = el.dataset.id; el.disabled = true; el.textContent = '⏳ 載入中…'; try { var d = await A.call(K.id + '.studentReveal', { id: id }); st.rev[id] = { row: d.student, t: Date.now(), at: stamp() }; renderStuList(); updWm(); } catch (e) { el.disabled = false; el.textContent = '👁 顯示電話'; } },

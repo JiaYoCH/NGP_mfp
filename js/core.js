@@ -360,7 +360,7 @@ function viewAdmin() {
   return '<form data-submit="saveSettings">' + groups + '<div class="card"><button class="btn">儲存所有設定</button></div></form>' +
     '<div class="card"><h3>📧 寄信與每日檢查</h3><p class="muted" style="margin-top:0">系統每天早上自動檢查（例如逾期提醒）。可先寄測試信確認信箱收得到，或立即手動執行一次檢查（已寄過的不會重複寄）。</p><div class="row"><button class="btn ghost" data-act="testMail">寄測試信給管理者</button><button class="btn ghost" data-act="runDaily">立即執行每日檢查</button></div></div>' +
     '<div class="card"><h3>👥 批次建立人員</h3><p class="muted" style="margin-top:0">貼上或選入人員名單（CSV／Excel 另存的文字檔），第一列為欄位名稱：姓名、班級、身分別（選填）、信箱（選填）、電話（選填）。班級必須先在上方「班級清單」設定好並儲存。建立後會列出每個人的啟用碼，可直接列印。</p>' +
-    '<input type="file" id="usrfile" accept=".csv,.txt,.tsv" style="margin-bottom:10px"><textarea id="usrtext" placeholder="或把內容貼在這裡"></textarea><div id="usrprev" class="muted" style="margin:8px 0"></div><button class="btn" data-act="doImportUsers" id="usrbtn" disabled>確認建立</button></div>' +
+    '<input type="file" id="usrfile" accept=".xlsx,.csv,.txt,.tsv" style="margin-bottom:10px"><textarea id="usrtext" placeholder="或把內容貼在這裡"></textarea><div id="usrprev" class="muted" style="margin:8px 0"></div><button class="btn" data-act="doImportUsers" id="usrbtn" disabled>確認建立</button></div>' +
     '<div class="card"><h3>🧾 操作紀錄</h3><div class="muted" style="margin:-4px 0 8px">誰在什麼時候做了什麼（借還書、改名單、改行事曆、改設定等）。可依人、動作、關鍵字篩選。</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-act="showLog">載入最近 500 筆</button></div><div id="loglist" style="margin-top:10px"></div></div>';
 }
 var UMAP = { '姓名': 'Name', 'name': 'Name', '班級': 'Class', 'class': 'Class', '身分別': 'Note', '身分': 'Note', '職稱': 'Title', '信箱': 'Email', 'email': 'Email', '電子郵件': 'Email', '電話': 'Phone', 'phone': 'Phone', '權限': 'Role', '層級': 'Role' };
@@ -478,7 +478,7 @@ document.addEventListener('keydown', function (e) { if (S.mod && S.mod.onKey) S.
 document.addEventListener('change', function (e) {
   var id = e.target.id;
   if (id === 'pf') { S.peopleF = e.target.value; renderView(); return; }
-  if (id === 'usrfile' && e.target.files[0]) { var fu = new FileReader(); fu.onload = function () { var t = decodeBuf(fu.result); $('#usrtext').value = t; prepUsers(t); }; fu.readAsArrayBuffer(e.target.files[0]); return; }
+  if (id === 'usrfile' && e.target.files[0]) { var fu = new FileReader(); fu.onload = function () { var go = function (t) { $('#usrtext').value = t; prepUsers(t); }; if (window.NGPXlsx && NGPXlsx.isXlsx(fu.result)) NGPXlsx.toText(fu.result).then(go, function (er) { toast(er.message || '讀不了這個 Excel 檔', 'err'); }); else go(decodeBuf(fu.result)); }; fu.readAsArrayBuffer(e.target.files[0]); return; }
   if (e.target.id === 'lgActor' || e.target.id === 'lgAct' || e.target.id === 'lgRole') { LOGN = 100; renderLog(); }
   if (S.mod && S.mod.onChange) S.mod.onChange(e);
 });

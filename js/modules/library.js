@@ -314,7 +314,7 @@ function viewImport() {
       '<div class="grid2"><label class="f"><span>年份（民國）</span><input id="impYear" inputmode="numeric" maxlength="3" value="' + curYear() + '"></label>' +
       '<label class="f"><span>入庫方式</span><select id="impKind">' + kindOpts() + '</select></label>' +
       '<label class="f"><span>預設入庫日期（檔案沒有日期欄時使用）</span><input type="date" id="impDate" value="' + today() + '"></label></div>' +
-      '<input type="file" id="impfile" accept=".csv,.txt,.tsv" style="margin-bottom:10px"><textarea id="imptext" placeholder="或把內容貼在這裡"></textarea><div id="impprev" class="muted" style="margin:8px 0"></div><button class="btn" data-act="doImport" id="impbtn" disabled>確認匯入</button></div>';
+      '<input type="file" id="impfile" accept=".xlsx,.csv,.txt,.tsv" style="margin-bottom:10px"><textarea id="imptext" placeholder="或把內容貼在這裡"></textarea><div id="impprev" class="muted" style="margin:8px 0"></div><button class="btn" data-act="doImport" id="impbtn" disabled>確認匯入</button></div>';
   }
   return h;
 }
@@ -478,7 +478,7 @@ A.registerModule({
     else if (id === 'bf') { st.bf = e.target.value; st.pg.bm.p = 1; renderBookMgrList(); }
     else if (e.target.classList && e.target.classList.contains('pgsize')) { var kk = e.target.dataset.k; st.pg[kk].n = Number(e.target.value) || 30; st.pg[kk].p = 1; ({ bk: renderBookList, bm: renderBookMgrList, mh: renderMineHist })[kk](); }
     else if (id === 'lf') { st.lf = e.target.value; A.renderView(); }
-    else if (id === 'impfile' && e.target.files[0]) { var fr = new FileReader(); fr.onload = function () { var t = A.decodeBuf(fr.result); $('#imptext').value = t; prepImport(t); }; fr.readAsArrayBuffer(e.target.files[0]); }
+    else if (id === 'impfile' && e.target.files[0]) { var fr = new FileReader(); fr.onload = function () { var go = function (t) { $('#imptext').value = t; prepImport(t); }; if (window.NGPXlsx && NGPXlsx.isXlsx(fr.result)) NGPXlsx.toText(fr.result).then(go, function (er) { A.toast(er.message || '讀不了這個 Excel 檔', 'err'); }); else go(A.decodeBuf(fr.result)); }; fr.readAsArrayBuffer(e.target.files[0]); }
   }
 });
 })();
