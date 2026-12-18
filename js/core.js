@@ -25,7 +25,7 @@ function permBox(u) {
     var imp = !d[2] && !d[3] && u.Role === 1, on = imp || own.indexOf(d[0]) >= 0, lock = imp; // 後台管理員的一般功能是預設有的，不用勾
     h += '<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:normal"><input type="checkbox" name="Perm_' + d[0] + '" ' + (on ? 'checked ' : '') + (lock ? 'disabled ' : '') + 'style="margin-top:4px"><span>' + esc(d[1]) + (d[2] ? ' <b style="color:#b3261e">（敏感）</b>' : '') + (imp ? ' <span class="muted">— 後台管理員預設有</span>' : '') + '</span></label>';
   });
-  return '<div style="margin:6px 0 12px"><div style="font-weight:600;margin-bottom:4px">額外權限</div><div class="muted" style="margin-bottom:4px">只有創建者與主任看得到這一區。勾選後，這位同仁就能使用該功能（職稱不會自動附帶權限，要用就在這裡勾）。標示「敏感」的項目涉及個人資料與薪資，請只開放給需要的人。</div>' + h + '</div>';
+  return '<div style="margin:6px 0 12px"><div style="font-weight:600;margin-bottom:4px">額外權限</div><div class="row" style="justify-content:space-between;align-items:center"><span class="muted">只有創建者與主任看得到這一區。</span><button type="button" class="btn ghost sm" data-act="permDir">一鍵勾選主任常用權限</button></div><div class="muted" style="margin-bottom:4px">勾選後，這位同仁就能使用該功能（職稱不會自動附帶權限，要用就在這裡勾）。標示「敏感」的項目涉及個人資料與薪資，請只開放給需要的人。</div>' + h + '</div>';
 }
 
 // ───────── 與後端溝通 ─────────
@@ -329,7 +329,7 @@ function viewPeople() {
 function userForm(u) {
   var admin = isAdmin(), isNew = !u; u = u || { Role: 2, Active: true };
   if (!isNew && !admin && u.Role <= 1) { toast('沒有權限修改管理人員', 'err'); return; }
-  var roleSel = '', titleSel = admin ? field('職稱', 'Title', u.Title || '', { type: 'select', options: [['', '（未設定）']].concat(['主任', '校護', '巡迴輔導老師', '加置人員', '教師', '學助']), hint: '職稱只是標示，不會自動附帶權限。例外：職稱是「主任」的後台管理員，可以替別人勾選額外權限。' }) : '';
+  var roleSel = '', titleSel = (admin || canGrantU()) ? field('職稱', 'Title', u.Title || '', { type: 'select', options: [['', '（未設定）']].concat(['主任', '校護', '巡迴輔導老師', '加置人員', '教師', '學助']), hint: '職稱只是標示，不會自動附帶權限。職稱是「主任」的後台管理員，可以替別人勾選額外權限；主任最多 2 位，設為主任的人必須是後台管理員（可和「身分」一起儲存）。創建者與主任可以設定職稱。' }) : '';
   if (isNew && !admin) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者（老師、職員，可登入）'], [9, '借閱人（家長、小朋友，不能登入）']] });
   else if (isNew && admin) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者（老師、職員，可登入）'], [1, '後台管理員（可登入）'], [9, '借閱人（家長、小朋友，不能登入）']] });
   else if (!isNew && u.Role === 2 && !admin && u.UserID !== S.user.UserID) roleSel = field('身分', 'Role', u.Role, { type: 'select', options: [[2, '使用者'], [1, '後台管理員（可處理借還、續借、管理人員）']] });
@@ -339,7 +339,7 @@ function userForm(u) {
     '<div class="grid2">' + field('姓名', 'Name', u.Name || '', { req: true, max: 30 }) + classSelect('Class', u.Class, false) + field('聯絡信箱', 'Email', u.Email || '', { type: 'email' }) + field('聯絡電話', 'Phone', u.Phone || '', { type: 'tel' }) + '</div>' + field('備註', 'Note', u.Note || '') + titleSel +
     (u.Role !== 9 && !(u.UserID === S.user.UserID) && canGrantU() ? permBox(u) : '') +
     ((admin || u.Role >= 2) && !isNew && u.UserID !== S.user.UserID ? field('狀態', 'Status', u.Status || '啟用中', { type: 'select', options: ['啟用中', '暫停借書', '停用'] }) + '<div class="muted" style="margin:-6px 0 12px">暫停借書：可以登入、查看、歸還已借的書，但不能再借書、預約或續借，改回「啟用中」即恢復。停用：完全不能登入。</div>' : '') +
-    '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">' + (isNew ? '建立' : '儲存') + '</button></div></form>', { mclose: closeModal });
+    '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">' + (isNew ? '建立' : '儲存') + '</button></div></form>', { mclose: closeModal, permDir: function () { ['holidays', 'records', 'payroll', 'review'].forEach(function (k) { var c = $('#modal-root input[name="Perm_' + k + '"]'); if (c && !c.disabled) c.checked = true; }); toast('已勾選簽到紀錄、薪資計算、補打卡核准、放假／補班，記得按「儲存」'); } });
 }
 function showCode(name, code, title) {
   openModal('<h3>' + esc(title || '啟用碼') + '</h3><p style="margin:0">請把這組啟用碼交給 <b>' + esc(name) + '</b>。對方開啟網頁，點登入頁下方的「用啟用碼設定」，輸入後自行設定帳號與密碼。</p><div class="code">' + esc(code) + '</div><p class="muted" style="margin:0">7 天內有效，只能使用一次，關閉後就看不到了，請先抄下來。</p><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-act="mclose">我已抄下</button></div>', { mclose: closeModal });
