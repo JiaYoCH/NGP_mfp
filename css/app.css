@@ -188,3 +188,11 @@ details.card>summary::-webkit-details-marker{display:none}
 .pres{display:inline-flex;align-items:center;gap:5px;margin-left:10px;font-size:calc(13px*var(--fs,1));font-weight:600;color:#6b7280;vertical-align:middle}
 .pres i{width:10px;height:10px;border-radius:50%;background:#9ca3af;display:inline-block}
 .pres.on{color:#15803d}.pres.on i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.25)}
+/* 手機：學校名稱獨占一行，帳號與登出放到學校名稱下方，名稱才不會被截成「示…」 */
+@media (max-width:560px){
+  header.top .wrap{flex-wrap:wrap;gap:4px 12px;padding-top:6px;padding-bottom:8px}
+  header.top .brand{flex:1 1 100%}
+  header.top .brand span.t{white-space:normal;overflow:visible}
+  header.top .who{flex:1 1 100%;justify-content:flex-start}
+  .acct-btn{max-width:14em}
+}
