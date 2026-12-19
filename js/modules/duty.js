@@ -559,11 +559,9 @@ function make(K) {
     actions: {
       tempOpen: function () {
         var d = st.roll || {}, rooms = d.rooms || [], cls = (A.S.settings && A.S.settings.Classes) || [], room = st.rollRoom || (d.myRooms && d.myRooms[0]) || '';
-        A.openModal('<h3>＋ 臨托登記（' + esc(fmtDate(st.rollDate)) + '）</h3><p class="muted" style="margin-top:0">只登記在這一天，名字後面會自動加上「（臨托）」，不會進學生名冊，也不影響平常的點名名單。</p><form data-submit="tempSave">' +
+        A.openModal('<h3>＋ 臨托登記（' + esc(fmtDate(st.rollDate)) + '）</h3><p class="muted" style="margin-top:0">只登記在這一天，名字後面會自動加上「（臨托）」，臨托時間跟著每一位登記，不會進學生名冊，也不影響平常的點名名單。</p><form data-submit="tempSave">' +
           field('教室', 'room', room, { type: 'select', req: true, options: [['', '請選擇教室']].concat(rooms.map(function (x) { return [x, x]; })) }) +
-          field('班級', 'cls', '', { type: 'select', options: [['', '（外校／未分班）']].concat(cls.map(function (x) { return [x, x]; })) }) +
-          field('臨托時間', 'hours', '', { type: 'select', req: true, options: [['', '請選擇臨托時間'], ['0.5', '0.5 小時'], ['1', '1 小時'], ['1.5', '1.5 小時'], ['2', '2 小時']] }) +
-          field('小朋友姓名（一行一位）', 'names', '', { type: 'textarea', req: true, ph: '小明\n小華\n小美' }) +
+          field('臨托名單（一行一位：班級 姓名 時間）', 'lines', '', { type: 'textarea', req: true, ph: '大象班 王小明 1.5\n企鵝班 李小華 2\n松鼠班 陳小美 0.5', hint: '時間是臨托幾小時，只能填 0.5、1、1.5 或 2；班級、姓名、時間中間用空格隔開。' }) +
           '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">登記</button></div></form>', { mclose: A.closeModal });
       },
       tempDel: async function (el) { if (!(await ask('移除這位臨托？當天的點名紀錄也會一起清掉。'))) return; await C('tempRemove', { date: st.rollDate, keys: [el.dataset.k] }); await A.refresh(); },
@@ -709,8 +707,7 @@ function make(K) {
     submits: {
       tempSave: async function (f) {
         var d = formData(f); if (!String(d.room || '').trim()) { toast('請選擇教室'); return; }
-        if (!d.hours) { toast('請選擇臨托時間'); return; }
-        await C('tempAdd', { date: st.rollDate, room: d.room, cls: d.cls, hours: d.hours, names: d.names }); A.closeModal(); await A.refresh();
+                await C('tempAdd', { date: st.rollDate, room: d.room, lines: d.lines }); A.closeModal(); await A.refresh();
       },
       rsClearGo: async function (f) { var d = formData(f); A.closeModal(); await C('rollClear', { confirm: d.confirm }); },
       makeupSave: async function (f) { A.closeModal(); await C('sign', { shiftId: f.shiftId.value, kind: f.kind.value, makeup: true, reason: f.reason.value }); A.refresh(); },
