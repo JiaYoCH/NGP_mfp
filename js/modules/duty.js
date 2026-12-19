@@ -237,7 +237,7 @@ function make(K) {
     }
     var nav = staff ? '<button class="btn sm ghost" data-act="rollWeek" data-n="-1">‹ 上週</button><button class="btn sm ghost" data-act="rollWeek" data-n="0">本週</button><button class="btn sm ghost" data-act="rollWeek" data-n="1">下週 ›</button>' : '';
     var hi2 = holInfo(st.rollDate), offDay = hi2 && hi2.off[st.rollDate] !== undefined;
-    return '<div class="muted" style="margin:0 2px 8px">這是學生個人資料，僅供當班使用，請勿外流。選擇後會自動儲存。</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + nav + '</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + bar + '</div>' +
+    return '<div class="muted" style="margin:0 2px 8px">這是學生個人資料，僅供當班使用，請勿外流。選擇後會自動儲存。</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + nav + (K.id === 'asc' && isWorkday(st.rollDate) ? '<button class="btn sm" data-act="tempOpen">＋ 臨托登記</button>' : '') + '</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + bar + '</div>' +
       (offDay ? '<div class="note" style="margin-bottom:10px">這天是國定假日／休息日（' + esc(hi2.off[st.rollDate] || '放假') + '），一般不用點名。</div>' : '') +
       (!isWorkday(st.rollDate) ? '<div class="note" style="margin-bottom:10px">這天不是上班日（週一到週五或補班日），點名板不開放填寫。</div>' : '') +
       '<div id="rollsum" style="margin:0 2px 8px"></div><div id="rolltbl"></div>';
@@ -263,7 +263,7 @@ function make(K) {
         '<td data-l="出席狀況"><select class="rl-st" data-k="' + k + '"' + dis + '>' + opt(d.status, r.Status, '（請選擇）') + '</select></td>' +
         '<td data-l="超時接送"><select class="rl-late" data-k="' + k + '"' + ddis + '>' + ['否', '是'].map(function (x) { return '<option' + (x === r.Late ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></td>' +
         '<td data-l="接送人"><select class="rl-by" data-k="' + k + '"' + ddis + '>' + opt(d.picks, r.PickBy, '（請選擇）') + '</select>' + (r.PickBy === '其他' ? '<input class="rl-oth' + (r.PickOther ? '' : ' need') + '" data-k="' + k + '" value="' + esc(r.PickOther) + '" maxlength="20" placeholder="是誰？（必填）"' + ddis + '>' : '') + '</td>' +
-        '<td data-l="註記">' + rollNote(r) + '</td></tr>';
+        '<td data-l="註記">' + (r.Temp ? chip('臨托', 'st-預約中') + ' ' : '') + rollNote(r) + (r.Temp && can ? ' <button class="btn ghost sm" data-act="tempDel" data-k="' + k + '">移除</button>' : '') + '</td></tr>';
     }).join('') + '</table></div>'; }).join('');
   }
   async function rollSave(key, patch) {
@@ -557,6 +557,15 @@ function make(K) {
       else if (id === 'stufile' && e.target.files[0]) { var fr = new FileReader(); fr.onload = function () { var go = function (t) { $('#stutext').value = t; prepImport(t); }; if (window.NGPXlsx && NGPXlsx.isXlsx(fr.result)) NGPXlsx.toText(fr.result).then(go, function (er) { toast(er.message || '讀不了這個 Excel 檔', 'err'); }); else go(A.decodeBuf(fr.result)); }; fr.readAsArrayBuffer(e.target.files[0]); }
     },
     actions: {
+      tempOpen: function () {
+        var d = st.roll || {}, rooms = d.rooms || [], cls = (A.S.settings && A.S.settings.Classes) || [], room = st.rollRoom || (d.myRooms && d.myRooms[0]) || '';
+        A.openModal('<h3>＋ 臨托登記（' + esc(fmtDate(st.rollDate)) + '）</h3><p class="muted" style="margin-top:0">只登記在這一天，名字後面會自動加上「（臨托）」，不會進學生名冊，也不影響平常的點名名單。</p><form data-submit="tempSave">' +
+          field('教室', 'room', room, { type: 'select', req: true, options: [['', '請選擇教室']].concat(rooms.map(function (x) { return [x, x]; })) }) +
+          field('班級', 'cls', '', { type: 'select', options: [['', '（外校／未分班）']].concat(cls.map(function (x) { return [x, x]; })) }) +
+          field('小朋友姓名（一行一位）', 'names', '', { type: 'textarea', req: true, ph: '小明\n小華\n小美' }) +
+          '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">登記</button></div></form>', { mclose: A.closeModal });
+      },
+      tempDel: async function (el) { if (!(await ask('移除這位臨托？當天的點名紀錄也會一起清掉。'))) return; await C('tempRemove', { date: st.rollDate, keys: [el.dataset.k] }); await A.refresh(); },
       rollDay: async function (el) { st.rollDate = el.dataset.d; await A.refresh(); },
       rollWeek: async function (el) { var n = Number(el.dataset.n); st.rollDate = n === 0 ? localToday() : dAdd(mondayOf(st.rollDate), n * 7); if (n === 0 && !isWorkday(st.rollDate)) st.rollDate = dAdd(mondayOf(st.rollDate), 7); await A.refresh(); },
       rsAll: function (el) { var on = el.dataset.v === '1'; st.rsel = {}; if (on) (st.rset.students || []).forEach(function (x) { if (!x.In) st.rsel[x.Key] = true; }); A.renderView(); },
@@ -690,6 +699,10 @@ function make(K) {
       stuDel: async function (el) { if (!await ask('確定刪除這位學生的資料嗎？', '刪除')) return; await C('studentDelete', { id: el.dataset.id }); st.stu = (await Q('students', { full: 1 })).students; A.renderView(); }
     },
     submits: {
+      tempSave: async function (f) {
+        var d = formData(f); if (!String(d.room || '').trim()) { toast('請選擇教室'); return; }
+        await C('tempAdd', { date: st.rollDate, room: d.room, cls: d.cls, names: d.names }); A.closeModal(); await A.refresh();
+      },
       rsClearGo: async function (f) { var d = formData(f); A.closeModal(); await C('rollClear', { confirm: d.confirm }); },
       makeupSave: async function (f) { A.closeModal(); await C('sign', { shiftId: f.shiftId.value, kind: f.kind.value, makeup: true, reason: f.reason.value }); A.refresh(); },
       subSave: async function (f) { var d = formData(f); A.closeModal(); await C('setSub', { shiftId: d.shiftId, subUserId: d.subUserId }); A.refresh(); },
