@@ -250,7 +250,7 @@ function make(K) {
     if (st.rollCls && cls.indexOf(st.rollCls) < 0) st.rollCls = ''; if (st.rollRoom && rms.indexOf(st.rollRoom) < 0) st.rollRoom = '';
     var show = rows.filter(function (r) { return (!st.rollCls || r.Class === st.rollCls) && (!st.rollRoom || r.Room === st.rollRoom); });
     var n = { '簽到': 0, '病假': 0, '事假': 0, '其他': 0, '': 0 }, late = 0; show.forEach(function (r) { n[r.Status]++; if (r.Late === '是') late++; });
-    sum.innerHTML = '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span>共 <b>' + show.length + '</b> 位：簽到 <b>' + n['簽到'] + '</b>・病假 <b>' + n['病假'] + '</b>・事假 <b>' + n['事假'] + '</b>・其他 <b>' + n['其他'] + '</b>・未點名 <b>' + n[''] + '</b>・超時接送 <b>' + late + '</b></span>' +
+    sum.innerHTML = '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span>共 <b>' + show.length + '</b> 位：簽到 <b>' + n['簽到'] + '</b>・病假 <b>' + n['病假'] + '</b>・事假 <b>' + n['事假'] + '</b>・其他 <b>' + n['其他'] + '</b>・未點名 <b>' + n[''] + '</b>・超時接送 <b>' + late + '</b>' + (function () { var t = show.filter(function (r) { return r.Temp; }); return t.length ? '・臨托 <b>' + t.length + '</b> 位共 <b>' + t.reduce(function (s, r) { return s + (r.Hours || 0); }, 0) + '</b> 小時' : ''; })() + '</span>' +
       (rms.length > 1 ? '<select id="rollroom" style="width:auto;min-height:40px"><option value="">全部教室</option>' + rms.map(function (c) { return '<option value="' + esc(c) + '"' + (c === st.rollRoom ? ' selected' : '') + '>' + esc(c || '（未分教室）') + '</option>'; }).join('') + '</select>' : '') +
       (cls.length > 1 ? '<select id="rollcls" style="width:auto;min-height:40px"><option value="">全部班級</option>' + cls.map(function (c) { return '<option' + (c === st.rollCls ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : '') + '</div>';
     if (!rows.length) { box.innerHTML = emptyMsg(d.isStaff ? '點名名單還沒有學生，請到「🧒 點名名單」勾選參加的學生' : '點名名單還沒有學生，請洽後台管理員'); return; }
@@ -263,7 +263,7 @@ function make(K) {
         '<td data-l="出席狀況"><select class="rl-st" data-k="' + k + '"' + dis + '>' + opt(d.status, r.Status, '（請選擇）') + '</select></td>' +
         '<td data-l="超時接送"><select class="rl-late" data-k="' + k + '"' + ddis + '>' + ['否', '是'].map(function (x) { return '<option' + (x === r.Late ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></td>' +
         '<td data-l="接送人"><select class="rl-by" data-k="' + k + '"' + ddis + '>' + opt(d.picks, r.PickBy, '（請選擇）') + '</select>' + (r.PickBy === '其他' ? '<input class="rl-oth' + (r.PickOther ? '' : ' need') + '" data-k="' + k + '" value="' + esc(r.PickOther) + '" maxlength="20" placeholder="是誰？（必填）"' + ddis + '>' : '') + '</td>' +
-        '<td data-l="註記">' + (r.Temp ? chip('臨托', 'st-預約中') + ' ' : '') + rollNote(r) + (r.Temp && can ? ' <button class="btn ghost sm" data-act="tempDel" data-k="' + k + '">移除</button>' : '') + '</td></tr>';
+        '<td data-l="註記">' + (r.Temp ? chip('臨托 ' + r.Hours + 'h', 'st-預約中') + ' ' : '') + rollNote(r) + (r.Temp && can ? ' <button class="btn ghost sm" data-act="tempDel" data-k="' + k + '">移除</button>' : '') + '</td></tr>';
     }).join('') + '</table></div>'; }).join('');
   }
   async function rollSave(key, patch) {
@@ -562,6 +562,7 @@ function make(K) {
         A.openModal('<h3>＋ 臨托登記（' + esc(fmtDate(st.rollDate)) + '）</h3><p class="muted" style="margin-top:0">只登記在這一天，名字後面會自動加上「（臨托）」，不會進學生名冊，也不影響平常的點名名單。</p><form data-submit="tempSave">' +
           field('教室', 'room', room, { type: 'select', req: true, options: [['', '請選擇教室']].concat(rooms.map(function (x) { return [x, x]; })) }) +
           field('班級', 'cls', '', { type: 'select', options: [['', '（外校／未分班）']].concat(cls.map(function (x) { return [x, x]; })) }) +
+          field('臨托時間', 'hours', '', { type: 'select', req: true, options: [['', '請選擇臨托時間'], ['0.5', '0.5 小時'], ['1', '1 小時'], ['1.5', '1.5 小時'], ['2', '2 小時']] }) +
           field('小朋友姓名（一行一位）', 'names', '', { type: 'textarea', req: true, ph: '小明\n小華\n小美' }) +
           '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">登記</button></div></form>', { mclose: A.closeModal });
       },
@@ -590,7 +591,7 @@ function make(K) {
         if (!st.rx.from || !st.rx.to) { toast('請選擇日期範圍'); return; }
         var r = await C('tempExport', { from: st.rx.from, to: st.rx.to });
         if (!r.rows.length) { toast('這段期間沒有臨托紀錄'); return; }
-        downloadXlsx(K.name + '臨托學生_' + st.rx.from + '_' + st.rx.to + '.xlsx', [{ name: '臨托學生', rows: [['日期', '教室', '班級', '學生姓名', '出席狀況', '是否超時接送', '接送人', '登記人', '登記時間']].concat(r.rows.map(function (x) { return [x.Date, x.Room, x.Class, x.Name, x.Status, x.Late, x.PickBy, x.By, x.At]; })) }]);
+        downloadXlsx(K.name + '臨托學生_' + st.rx.from + '_' + st.rx.to + '.xlsx', [{ name: '臨托學生', rows: [['日期', '教室', '班級', '學生姓名', '臨托時間（小時）', '出席狀況', '是否超時接送', '接送人', '登記人', '登記時間']].concat(r.rows.map(function (x) { return [x.Date, x.Room, x.Class, x.Name, x.Hours, x.Status, x.Late, x.PickBy, x.By, x.At]; }), [['合計', '', '', r.rows.length + ' 位', r.rows.reduce(function (t, x) { return t + (Number(x.Hours) || 0); }, 0), '', '', '', '', '']]) }]);
         toast('已匯出 ' + r.rows.length + ' 位臨托');
       },
       dayDel: async function (el) { await C('dayDelete', { dates: [el.dataset.d] }); await loadDays(); A.renderView(); },
@@ -708,7 +709,8 @@ function make(K) {
     submits: {
       tempSave: async function (f) {
         var d = formData(f); if (!String(d.room || '').trim()) { toast('請選擇教室'); return; }
-        await C('tempAdd', { date: st.rollDate, room: d.room, cls: d.cls, names: d.names }); A.closeModal(); await A.refresh();
+        if (!d.hours) { toast('請選擇臨托時間'); return; }
+        await C('tempAdd', { date: st.rollDate, room: d.room, cls: d.cls, hours: d.hours, names: d.names }); A.closeModal(); await A.refresh();
       },
       rsClearGo: async function (f) { var d = formData(f); A.closeModal(); await C('rollClear', { confirm: d.confirm }); },
       makeupSave: async function (f) { A.closeModal(); await C('sign', { shiftId: f.shiftId.value, kind: f.kind.value, makeup: true, reason: f.reason.value }); A.refresh(); },
