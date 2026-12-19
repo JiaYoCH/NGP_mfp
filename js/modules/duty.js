@@ -310,7 +310,7 @@ function make(K) {
         (L.length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + L.map(function (x) { return '<span class="chip">' + esc(x.Class) + ' ' + esc(x.Name) + ' <button type="button" class="btn link" data-act="rsRemove" data-k="' + esc(x.Key) + '" title="移出" aria-label="移出' + esc(x.Name) + '">✕</button></span>'; }).join('') + '</div>' : '<div class="muted" style="margin-top:4px">還沒有學生</div>') + '</div>';
     }).join('') : '<div class="muted">還沒有分班</div>') + '</div>';
     return pick + cur +
-      (me().Role <= 1 ? '<div class="card"><h3>匯出與學期結算</h3><p class="muted" style="margin-top:0">「常客」＝超時接送累積 ' + (st.roll ? st.roll.freqN : 5) + ' 次以上，整學期累積。學期結束後請先匯出，再清除紀錄讓次數歸零。</p><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0"><span>從</span><input type="date" id="rxf" value="' + esc(st.rx.from) + '"></label><label class="f" style="margin:0"><span>到</span><input type="date" id="rxt" value="' + esc(st.rx.to) + '"></label><button class="btn ghost" data-act="rsExport">⬇ 匯出 Excel</button><button class="btn ghost" data-act="rsClear" style="color:var(--rose)">學期結算：清除紀錄</button></div></div>' : '');
+      (me().Role <= 1 ? '<div class="card"><h3>匯出與學期結算</h3><p class="muted" style="margin-top:0">「常客」＝超時接送累積 ' + (st.roll ? st.roll.freqN : 5) + ' 次以上，整學期累積。學期結束後請先匯出，再清除紀錄讓次數歸零。</p><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0"><span>從</span><input type="date" id="rxf" value="' + esc(st.rx.from) + '"></label><label class="f" style="margin:0"><span>到</span><input type="date" id="rxt" value="' + esc(st.rx.to) + '"></label><button class="btn ghost" data-act="rsExport">⬇ 匯出 Excel</button>' + (K.id === 'asc' ? '<button class="btn ghost" data-act="tempExport">⬇ 匯出臨托學生（Excel）</button>' : '') + '<button class="btn ghost" data-act="rsClear" style="color:var(--rose)">學期結算：清除紀錄</button></div></div>' : '');
   }
   function updRollSet() { var n = Object.keys(st.rsel).filter(function (k) { return st.rsel[k]; }).length, e = $('#rscount'), bt = $('#rsaddbtn'); if (e) e.textContent = '已勾選 ' + n + ' 位'; if (bt) bt.textContent = n ? '加入教室（' + n + ' 位）' : '加入教室'; document.querySelectorAll('.rs-all').forEach(function (a) { var l = document.querySelectorAll('.rs-one:not([disabled])[data-c="' + a.dataset.c + '"]'), c = 0; l.forEach(function (x) { if (x.checked) c++; }); a.checked = l.length > 0 && c === l.length; a.indeterminate = c > 0 && c < l.length; }); }
   function renderRollSet() { A.renderView(); }
@@ -585,6 +585,13 @@ function make(K) {
         var r = await C('rollExport', { from: st.rx.from, to: st.rx.to });
         downloadXlsx(K.name + '點名接送紀錄_' + st.rx.from + '_' + st.rx.to + '.xlsx', [{ name: '點名接送紀錄', rows: [['日期', '教室', '班級', '學生姓名', '出席狀況', '是否超時接送', '接送人', '註記', '填寫人']].concat(r.rows.map(function (x) { return [x.Date, x.Room, x.Class, x.Name, x.Status, x.Late, x.PickBy, x.Note, x.By]; })) }]);
         toast('已匯出 ' + r.rows.length + ' 筆');
+      },
+      tempExport: async function () {
+        if (!st.rx.from || !st.rx.to) { toast('請選擇日期範圍'); return; }
+        var r = await C('tempExport', { from: st.rx.from, to: st.rx.to });
+        if (!r.rows.length) { toast('這段期間沒有臨托紀錄'); return; }
+        downloadXlsx(K.name + '臨托學生_' + st.rx.from + '_' + st.rx.to + '.xlsx', [{ name: '臨托學生', rows: [['日期', '教室', '班級', '學生姓名', '出席狀況', '是否超時接送', '接送人', '登記人', '登記時間']].concat(r.rows.map(function (x) { return [x.Date, x.Room, x.Class, x.Name, x.Status, x.Late, x.PickBy, x.By, x.At]; })) }]);
+        toast('已匯出 ' + r.rows.length + ' 位臨托');
       },
       dayDel: async function (el) { await C('dayDelete', { dates: [el.dataset.d] }); await loadDays(); A.renderView(); },
       bindOpen: async function () {
