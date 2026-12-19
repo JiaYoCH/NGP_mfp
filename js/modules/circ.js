@@ -13,7 +13,7 @@ function fmt(s) { return s ? String(s).slice(0, 16).replace(/-/g, '/') : ''; }
 function z2(n) { return (n < 10 ? '0' : '') + n; }
 function nowInput() { var d = new Date(); return d.getFullYear() + '-' + z2(d.getMonth() + 1) + '-' + z2(d.getDate()) + 'T' + z2(d.getHours()) + ':' + z2(d.getMinutes()); }
 function timeFields(start, end) {
-  return '<div class="row" style="gap:8px"><div style="flex:1">' + field('上架時間（預設為現在，可改成之後）', 'StartAt', start, { type: 'datetime-local', req: true }) + '</div><div style="flex:1">' + field('下架時間', 'EndAt', end, { type: 'datetime-local', req: true, hint: '到了下架時間，收件人就看不到這份傳閱，也不再提醒（只有發起人與後台管理員看得到）' }) + '</div></div>';
+  return '<div class="row" style="gap:8px"><div style="flex:1">' + field('上架時間（預設為現在，可改成之後）', 'StartAt', start, { type: 'datetime-local', req: true }) + '</div><div style="flex:1">' + field('下架時間', 'EndAt', end, { type: 'datetime-local', req: true, hint: '到了下架時間，收件人就看不到這份傳閱，也不再提醒（只有發起人（與創建者）看得到）' }) + '</div></div>';
 }
 function chip(t, c) { return '<span class="chip ' + (c || '') + '">' + esc(t) + '</span>'; }
 function find(id) { return ((st.d && st.d.items) || []).filter(function (x) { return x.CircID === id; })[0]; }
@@ -57,19 +57,30 @@ function peopleChecks(people, picked) {
     return '<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" name="mem" value="' + esc(p.UserID) + '"' + (picked.indexOf(p.UserID) >= 0 ? ' checked' : '') + '><span>' + esc(p.Name) + (p.Class ? ' <span class="meta">' + esc(p.Class) + '</span>' : '') + '</span></label>';
   }).join('') + '</div>';
 }
-function syncAll() { // 「全選」框跟著各單位的勾選狀態變化（全部勾＝打勾、部分勾＝半選）
+function boxes(u) { return Array.prototype.slice.call(document.querySelectorAll('input[name=rcp][data-unit="' + (window.CSS && CSS.escape ? CSS.escape(u) : u) + '"]')); }
+function syncAll() { // 單位框與全選框都跟著各人的勾選狀態變化（全部勾＝打勾、部分勾＝半選）
   var all = document.getElementById('unitall'); if (!all) return;
-  var xs = document.querySelectorAll('input[name=unit]'), n = Array.prototype.filter.call(xs, function (x) { return x.checked; }).length;
-  all.checked = xs.length > 0 && n === xs.length; all.indeterminate = n > 0 && n < xs.length;
-  var c = document.getElementById('unitallcnt'); if (c) c.textContent = '已選 ' + n + ' / ' + xs.length + ' 個單位';
+  var xs = Array.prototype.slice.call(document.querySelectorAll('input[name=unit]')), n = 0, uids = {};
+  xs.forEach(function (x) {
+    var m = boxes(x.value), c = m.filter(function (b) { return b.checked; });
+    if (m.length) { x.checked = c.length === m.length; x.indeterminate = c.length > 0 && c.length < m.length; }
+    if (x.checked || x.indeterminate) n++;
+    var cn = document.getElementById('ucnt-' + x.dataset.i); if (cn) cn.textContent = m.length ? '已選 ' + c.length + ' / ' + m.length + ' 人' : '目前沒有成員';
+    c.forEach(function (b) { uids[b.value] = 1; });
+  });
+  var full = xs.filter(function (x) { return x.checked; }).length;
+  all.checked = xs.length > 0 && full === xs.length; all.indeterminate = n > 0 && full < xs.length;
+  var c = document.getElementById('unitallcnt'); if (c) c.textContent = '已選 ' + full + ' / ' + xs.length + ' 個單位，共 ' + Object.keys(uids).length + ' 位收件人';
 }
+function setUid(uid, v) { Array.prototype.forEach.call(document.querySelectorAll('input[name=rcp]'), function (b) { if (b.value === uid) b.checked = v; }); }
 function checked(form, name) { return Array.prototype.map.call(form.querySelectorAll('input[name=' + name + ']:checked'), function (x) { return x.value; }); }
 
 A.registerModule({
   id: 'circ',
   tabs: function (user) {
     var t = [{ id: 'todo', label: '📥 待我閱讀' }, { id: 'mine', label: '📤 我發起的' }, { id: 'new', label: '✍️ 發起傳閱' }];
-    if (user.Role <= 1) t = t.concat([{ id: 'all', label: '🗂 全部傳閱' }, { id: 'units', label: '🏫 傳閱單位' }]);
+    if (user.Role === 0) t.push({ id: 'all', label: '🗂 全部傳閱' });
+    if (user.Role <= 1) t.push({ id: 'units', label: '🏫 傳閱單位' });
     return t;
   },
   load: async function (tab) {
@@ -78,8 +89,9 @@ A.registerModule({
   },
   onChange: function (e) {
     var t = e.target;
-    if (t.id === 'unitall') { Array.prototype.forEach.call(document.querySelectorAll('input[name=unit]'), function (x) { x.checked = t.checked; }); syncAll(); }
-    else if (t.name === 'unit') syncAll();
+    if (t.id === 'unitall') { Array.prototype.forEach.call(document.querySelectorAll('input[name=rcp]'), function (b) { b.checked = t.checked; }); Array.prototype.forEach.call(document.querySelectorAll('input[name=unit]'), function (x) { x.checked = t.checked; x.indeterminate = false; }); syncAll(); }
+    else if (t.name === 'unit') { var m = boxes(t.value); m.forEach(function (b) { setUid(b.value, t.checked); }); t.indeterminate = false; syncAll(); }
+    else if (t.name === 'rcp') { setUid(t.value, t.checked); syncAll(); }
   },
   mount: function () {
     syncAll();
@@ -89,9 +101,12 @@ A.registerModule({
     if (tab === 'new') {
       if (!st.units) return emptyMsg('載入中…');
       return '<form class="card" data-submit="create"><h3 style="margin-top:0">發起傳閱</h3>' + field('主旨', 'Title', '', { req: true, max: 100 }) + field('內容（選填）', 'Body', '', { type: 'textarea' }) + timeFields(nowInput(), '') + AT.box(0) + field('截止日（選填）', 'Deadline', '', { type: 'date' }) +
-        '<div class="f"><span>傳閱給哪些單位 <em>*</em></span><label style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #eee;margin-bottom:2px"><input type="checkbox" id="unitall"><b>全選</b> <span class="meta" id="unitallcnt"></span></label>' + st.units.units.map(function (u) {
-          return '<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" name="unit" value="' + esc(u.Name) + '"><span><b>' + esc(u.Name) + '</b> <span class="meta">' + u.members.length + ' 人' + (u.members.length ? '：' + esc(u.members.map(function (m) { return m.Name; }).join('、')) : '') + '</span></span></label>';
-        }).join('') + '<div class="muted" style="margin-top:3px">同一位老師在多個單位，只需要閱畢一次；您自己不算收件人。</div></div><button class="btn">發起傳閱</button></form>';
+        '<div class="f"><span>傳閱給哪些單位 <em>*</em></span><label style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #eee;margin-bottom:2px"><input type="checkbox" id="unitall"><b>全選</b> <span class="meta" id="unitallcnt"></span></label>' + st.units.units.map(function (u0, i) {
+          var me = (A.S.user || {}).UserID, u = { Name: u0.Name, members: u0.members.filter(function (m) { return m.UserID !== me; }) }; // 發起人自己不算收件人，名單裡不列
+          return '<div class="unitrow" data-ur="' + esc(u.Name) + '" style="border-bottom:1px solid #f1f1f1"><div style="display:flex;gap:10px;align-items:center;padding:6px 0"><label style="display:flex;gap:10px;align-items:center;flex:1;min-width:0"><input type="checkbox" name="unit" data-i="' + i + '" value="' + esc(u.Name) + '"><span><b>' + esc(u.Name) + '</b> <span class="meta" id="ucnt-' + i + '">' + u.members.length + ' 人</span></span></label>' +
+            '<button type="button" class="btn ghost sm" data-act="unitExpand" data-i="' + i + '" aria-expanded="false" title="展開名單，勾選或取消個別老師" style="min-width:40px;font-size:calc(18px*var(--fs,1));line-height:1">＋</button></div>' +
+            '<div id="umem-' + i + '" hidden style="margin:0 0 8px 30px;padding:6px 12px;background:#fafafa;border-radius:10px">' + (u.members.length ? u.members.map(function (m) { return '<label style="display:flex;gap:10px;align-items:center;padding:5px 0"><input type="checkbox" name="rcp" data-unit="' + esc(u.Name) + '" value="' + esc(m.UserID) + '"><span>' + esc(m.Name) + '</span></label>'; }).join('') : '<div class="meta">目前沒有成員</div>') + '</div></div>';
+        }).join('') + '<div class="muted" style="margin-top:3px">同一位老師在多個單位，只需要閱畢一次；您自己不算收件人。按單位右邊的「＋」可以展開名單，勾選或取消要傳閱的個別老師。</div></div><button class="btn">發起傳閱</button></form>';
     }
     if (tab === 'units') {
       if (!st.units) return emptyMsg('載入中…');
@@ -108,6 +123,7 @@ A.registerModule({
     remind: async function (el) { await C('remind', { id: el.dataset.id }); A.refresh(); },
     close: async function (el) { if (!await ask('結案後，收件人就不能再閱畢或修改意見了。確定結案嗎？', '結案')) return; await C('close', { id: el.dataset.id }); A.refresh(); },
     remove: async function (el) { if (!await ask('確定要刪除這份傳閱嗎？所有閱畢紀錄和意見都會一起刪除，無法復原。', '刪除')) return; await C('remove', { id: el.dataset.id }); A.refresh(); },
+    unitExpand: function (el) { var b = document.getElementById('umem-' + el.dataset.i); if (!b) return; var open = b.hidden; b.hidden = !open; el.textContent = open ? '－' : '＋'; el.setAttribute('aria-expanded', open ? 'true' : 'false'); },
     unitNew: function () {
       A.openModal('<h3>新增傳閱單位</h3><form data-submit="unitSave"><input type="hidden" name="create" value="1">' + field('單位名稱', 'Name', '', { req: true, max: 30, ph: '例如：辦公室' }) + '<div class="meta" style="margin-bottom:6px">成員：</div>' + peopleChecks(st.units.people, []) +
         '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">建立</button></div></form>');
@@ -121,7 +137,9 @@ A.registerModule({
   },
   submits: {
     create: async function (f) {
-      var d = formData(f); delete d.files; d.Units = checked(f, 'unit'); if (!d.Units.length) { toast('請至少選一個傳閱單位'); return; }
+      var d = formData(f); delete d.files; d.Recipients = []; var seen = {}; checked(f, 'rcp').forEach(function (id) { if (!seen[id]) { seen[id] = 1; d.Recipients.push(id); } });
+      d.Units = checked(f, 'unit').concat(Array.prototype.filter.call(f.querySelectorAll('input[name=unit]'), function (x) { return x.indeterminate; }).map(function (x) { return x.value; }));
+      if (!d.Recipients.length) { toast('請至少選一位要傳閱的老師（勾單位，或按「＋」勾個別老師）'); return; }
       try { d.NewFiles = await AT.read(f); } catch (e) { return toast(e.message, 'err'); }
       AT.busy(f, true); try { await C('create', d); } catch (e) { AT.busy(f, false); return; }
       A.go('mod:circ', 'mine');
