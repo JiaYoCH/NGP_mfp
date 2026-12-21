@@ -447,9 +447,9 @@ function make(K) {
   }
   function renderRecSum() {
     var l = $('#recsum'); if (!l || !st.rec) return; var r = st.rec, L = recSummary();
-    l.innerHTML = L.length ? '<div class="card scroll"><table class="tbl"><tr><th>人員</th><th>應簽到</th><th>已簽到</th><th>補打卡</th><th>未簽到</th>' + (K.id === 'vac' ? '<th>晚到</th>' : '') + '</tr>' + L.map(function (s) {
-      if (s.noShift) return '<tr><td><b>' + esc(s.Name) + '</b></td><td colspan="' + (K.id === 'vac' ? 5 : 4) + '" class="meta">期間沒有排班</td></tr>';
-      return '<tr><td><b>' + esc(s.Name) + '</b></td><td>' + s.total + '</td><td>' + s.signed + '</td><td>' + s.makeup + '</td><td' + (s.missed ? ' style="color:#c0392b;font-weight:800"' : '') + '>' + s.missed + '</td>' + (K.id === 'vac' ? '<td>' + s.late + '</td>' : '') + '</tr>';
+    l.innerHTML = L.length ? '<div class="card scroll"><table class="tbl"><tr><th>人員</th><th>應簽到</th><th>已簽到</th><th>補打卡</th><th>未簽到</th>' + (K.id === 'vac' ? '<th>晚到</th>' : '') + (K.needOut ? '<th>缺簽退</th>' : '') + '</tr>' + L.map(function (s) {
+      if (s.noShift) return '<tr><td><b>' + esc(s.Name) + '</b></td><td colspan="' + (K.id === 'vac' ? 6 : 5) + '" class="meta">期間沒有排班</td></tr>';
+      return '<tr><td><b>' + esc(s.Name) + '</b></td><td>' + s.total + '</td><td>' + s.signed + '</td><td>' + s.makeup + '</td><td' + (s.missed ? ' style="color:#c0392b;font-weight:800"' : '') + '>' + s.missed + '</td>' + (K.id === 'vac' ? '<td>' + s.late + '</td>' : '') + (K.needOut ? '<td' + (s.noOut ? ' style="color:#c0392b;font-weight:800"' : '') + '>' + (s.noOut || 0) + '</td>' : '') + '</tr>';
     }).join('') + '</table></div>' : emptyMsg(r.summary.length ? '找不到符合的人員' : '這段期間沒有排班');
   }
   function recFiltered() { var q = recQ(); return st.rec.rows.filter(function (x) { return (!q || x.SignerName.toLowerCase().indexOf(q) >= 0 || x.Name.toLowerCase().indexOf(q) >= 0) && (!st.rs || x.State.indexOf(st.rs) >= 0 || (st.rs === '補打卡' && (x.InMode === '補打卡' || x.OutMode === '補打卡'))); }); }
@@ -762,8 +762,8 @@ function make(K) {
         var detail = [head].concat(recFiltered().map(function (x) {
           return [x.Date, x.Slot, x.Room, x.Name, x.SubName, x.SignerName, x.InAt, x.InMode, x.InReason].concat(K.needOut ? [x.OutAt, x.OutMode, x.OutReason] : []).concat([x.State]);
         }));
-        var sh = ['人員', '應簽到', '已簽到', '補打卡', '未簽到'].concat(K.id === 'vac' ? ['晚到'] : []);
-        var sum = [sh].concat(recSummary().map(function (s) { return [s.Name, s.total, s.signed, s.makeup, s.missed].concat(K.id === 'vac' ? [s.late] : []); }));
+        var sh = ['人員', '應簽到', '已簽到', '補打卡', '未簽到'].concat(K.id === 'vac' ? ['晚到'] : []).concat(K.needOut ? ['缺簽退'] : []);
+        var sum = [sh].concat(recSummary().map(function (s) { return [s.Name, s.total, s.signed, s.makeup, s.missed].concat(K.id === 'vac' ? [s.late] : []).concat(K.needOut ? [s.noOut || 0] : []); }));
         downloadXlsx(K.name.replace(/簽到$/, '') + '簽到記錄_' + st.rec.from + '_' + st.rec.to + '.xlsx', [{ name: '明細', rows: detail }, { name: '統計', rows: sum }]);
       },
       recConfirm: function () {
