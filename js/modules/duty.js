@@ -438,6 +438,7 @@ function make(K) {
     if (staff) h += '<div class="toolbar"><input id="rsearch" type="search" placeholder="搜尋人員姓名（只看部分人的時數）" value="' + esc(st.rq) + '"></div>';
     h += '<div class="sectitle">' + (staff ? '統計' : '我的統計') + '（' + esc(r.from) + ' ～ ' + esc(r.to) + '）</div><div id="recsum"></div>';
     h += '<div class="sectitle">明細</div><div class="toolbar"><select id="rfs"><option value="">全部狀態</option>' + ['已簽到', '補打卡', '未簽到', '缺簽退'].map(function (n) { return '<option' + (st.rs === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div><div id="reclist"></div>';
+    if (staff && st.fails) h += failsView();
     return h;
   }
   function renderRecSum() {
@@ -448,6 +449,12 @@ function make(K) {
     }).join('') + '</table></div>' : emptyMsg(r.summary.length ? '找不到符合的人員' : '這段期間沒有排班');
   }
   function recFiltered() { var q = recQ(); return st.rec.rows.filter(function (x) { return (!q || x.SignerName.toLowerCase().indexOf(q) >= 0 || x.Name.toLowerCase().indexOf(q) >= 0) && (!st.rs || x.State.indexOf(st.rs) >= 0 || (st.rs === '補打卡' && (x.InMode === '補打卡' || x.OutMode === '補打卡'))); }); }
+  function failsView() {
+    var L = st.fails || [];
+    return '<div class="sectitle">簽到失敗紀錄（只保留 14 天）</div>' + (L.length ? '<div class="card scroll"><table class="tbl"><tr><th>時間</th><th>人員</th><th>項目</th><th>原因</th></tr>' + L.map(function (x) {
+      return '<tr><td>' + esc(String(x.At).slice(5, 16)) + '</td><td><b>' + esc(x.Name) + '</b></td><td>' + esc(x.Kind) + '</td><td>' + esc(x.Reason) + '</td></tr>';
+    }).join('') + '</table></div>' : emptyMsg('近 14 天沒有簽到失敗的紀錄')) + '<p class="meta">「擋下」模式下，不在學校範圍等原因簽到失敗的嘗試會記在這裡。</p>';
+  }
   function renderRecList() {
     renderRecSum();
     var l = $('#reclist'); if (!l || !st.rec) return; var rows = recFiltered();
@@ -501,7 +508,7 @@ function make(K) {
   async function loadPeople() { if (!st.people) st.people = (await Q('people')).people; st.pmap = {}; st.people.forEach(function (p) { st.pmap[p.UserID] = !!p.Aide; }); }
   async function loadSched() { var r = monthRange(st.month); var P = await Promise.all([Q('schedule', { from: r.from, to: r.to }), loadPeople(), holLoad(+st.month.slice(0, 4))]); st.sch = P[0]; }
   async function loadAdm() { var r = monthRange(st.am); var P = await Promise.all([Q('schedule', { from: r.from, to: r.to }), holLoad(+st.am.slice(0, 4))]); st.adm = P[0]; }
-  async function loadRec() { st.rec = await Q('records', { from: st.rf.from, to: st.rf.to }); }
+  async function loadRec() { st.rec = await Q('records', { from: st.rf.from, to: st.rf.to }); st.fails = null; if (st.rec.isStaff) { try { st.fails = (await Q('geoFails')).rows; } catch (e) { st.fails = null; } } }
   // ───────── 簽到定位（手機：在學校範圍內才算有效；校內電腦：管理員註冊過就算） ─────────
   function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function lsSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
@@ -670,6 +677,7 @@ function make(K) {
       rsClear: async function () {
         A.openModal('<h3>學期結算：清除點名與接送紀錄</h3><p style="margin:0 0 10px">會清除「' + esc(K.name) + '」所有日期的點名與接送紀錄，<b>「常客」次數也會歸零</b>，無法復原。學生名單和學生名冊不受影響。</p><div class="note" style="margin-bottom:12px">請先按「匯出 CSV」把紀錄存起來。</div><form data-submit="rsClearGo">' + field('請輸入「清除」兩個字確認', 'confirm', '', { req: true, max: 4 }) + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">確定清除</button></div></form>', { mclose: A.closeModal });
       },
+      review: async function (el) { await C('review', { signId: el.dataset.id, decision: el.dataset.d }); await loadRec(); A.renderView(); },
       sign: function (el) { return geoSign(el.dataset.id, el.dataset.k); },
       devRevoke: async function (el) { if (!(await ask('停用後，這台電腦要重新註冊才能再當校內電腦簽到。確定停用？', '停用'))) return; await C('deviceRevoke', { id: el.dataset.id }); A.refresh(); },
       setSchoolPos: async function () {
@@ -737,7 +745,7 @@ function make(K) {
         }));
         var sh = ['人員', '應簽到', '已簽到', '補打卡', '未簽到'].concat(K.id === 'vac' ? ['晚到'] : []);
         var sum = [sh].concat(recSummary().map(function (s) { return [s.Name, s.total, s.signed, s.makeup, s.missed].concat(K.id === 'vac' ? [s.late] : []); }));
-        downloadXlsx(K.name + '簽到紀錄_' + st.rec.from + '_' + st.rec.to + '.xlsx', [{ name: '明細', rows: detail }, { name: '統計', rows: sum }]);
+        downloadXlsx(K.name.replace(/簽到$/, '') + '簽到記錄_' + st.rec.from + '_' + st.rec.to + '.xlsx', [{ name: '明細', rows: detail }, { name: '統計', rows: sum }]);
       },
       recConfirm: function () {
         if (!st.rec || !window.NGPDocx) return;
