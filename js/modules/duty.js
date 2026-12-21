@@ -122,7 +122,11 @@ function downloadXlsx(name, sheets) {
 }
 function chip(text, cls) { return '<span class="chip ' + (cls || '') + '">' + esc(text) + '</span>'; }
 function stateChip(v) {
-  if (v.State === '已簽到') return chip('✅ 已簽到', 'st-在館');
+  if (v.State === '已簽到') { // 有簽退功能的：簽到、簽退要分開顯示，老師才看得出自己有沒有簽退
+    if (!v.OutFrom) return chip('✅ 已簽到', 'st-在館');
+    if (v.OutAt) return chip('✅ 已簽到・已簽退', 'st-在館');
+    return v.canMakeupOut ? chip('⚠️ 已簽到・缺簽退', 'st-逾期') : chip('🕓 已簽到・尚未簽退', 'st-預約中');
+  }
   if (/補打卡待核可/.test(v.State)) return chip('🕓 補打卡待核可', 'st-預約中');
   if (/被退回/.test(v.State)) return chip('⛔ 補打卡被退回', 'st-逾期');
   if (/^未簽到/.test(v.State)) return chip('⚠️ 未簽到', 'st-逾期');
@@ -393,7 +397,7 @@ function make(K) {
     var today = localToday(), by = {}, RL = ((src === 'sch' ? st.sch : st.adm) || {}).rooms || []; rows.forEach(function (v) { (by[v.Date] = by[v.Date] || []).push(v); });
     var first = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).getUTCDay(), days = +monthRange(m).to.slice(8, 10), cells = '';
     var nm = function (v) {
-      var who = v.SubName ? v.SubName + '(代)' : v.Name, mark = v.State === '已簽到' ? ' ✅' : /^未簽到/.test(v.State || '') ? ' ⚠️' : '', me = v.mine || v.original;
+      var who = v.SubName ? v.SubName + '(代)' : v.Name, mark = v.State === '已簽到' ? (!v.OutFrom ? ' ✅' : v.OutAt ? ' ✅已簽退' : v.canMakeupOut ? ' ⚠️缺簽退' : ' 🕓未簽退') : /^未簽到/.test(v.State || '') ? ' ⚠️' : '', me = v.mine || v.original;
       return '<span class="cal-n' + (me ? ' cal-me' : '') + '">' + esc(who) + mark + '</span>';
     };
     for (var i = 0; i < first; i++) cells += '<div class="cal-c cal-x"></div>';
@@ -463,7 +467,7 @@ function make(K) {
     renderRecSum();
     var l = $('#reclist'); if (!l || !st.rec) return; var rows = recFiltered();
     l.innerHTML = rows.length ? '<div class="card scroll"><table class="tbl"><tr><th>日期</th><th>時段</th><th>教室</th><th>排班</th><th>實際簽到者</th><th>簽到</th>' + (K.needOut ? '<th>簽退</th>' : '') + '<th>狀態</th></tr>' + rows.map(function (x) {
-      return '<tr><td>' + esc(fmtDate(x.Date)) + '</td><td>' + esc(x.Slot) + '</td><td>' + esc(x.Room) + '</td><td>' + esc(x.Name) + '</td><td>' + esc(x.SignerName) + (x.SubName ? '<div class="meta">代課</div>' : '') + '</td><td>' + esc(hm(x.InAt)) + (x.InMode === '補打卡' ? '<div class="meta">補打卡：' + esc(x.InReason) + '</div>' : '') + (x.Late ? '<div class="meta" style="color:#b9770e">晚到</div>' : '') + geoNote(x.GeoIn) + '</td>' + (K.needOut ? '<td>' + esc(hm(x.OutAt)) + (x.OutMode === '補打卡' ? '<div class="meta">補簽退：' + esc(x.OutReason) + '</div>' : '') + geoNote(x.GeoOut) + '</td>' : '') + '<td>' + esc(x.State) + '</td></tr>';
+      return '<tr><td>' + esc(fmtDate(x.Date)) + '</td><td>' + esc(x.Slot) + '</td><td>' + esc(x.Room) + '</td><td>' + esc(x.Name) + '</td><td>' + esc(x.SignerName) + (x.SubName ? '<div class="meta">代課</div>' : '') + '</td><td>' + esc(hm(x.InAt)) + (x.InMode === '補打卡' ? '<div class="meta">補打卡：' + esc(x.InReason) + '</div>' : '') + (x.Late ? '<div class="meta" style="color:#b9770e">晚到</div>' : '') + geoNote(x.GeoIn) + '</td>' + (K.needOut ? '<td>' + esc(hm(x.OutAt)) + (x.OutMode === '補打卡' ? '<div class="meta">補簽退：' + esc(x.OutReason) + '</div>' : '') + geoNote(x.GeoOut) + '</td>' : '') + '<td>' + esc(K.needOut && x.State === '已簽到' && x.OutAt ? '已簽到・已簽退' : x.State) + '</td></tr>';
     }).join('') + '</table></div>' : emptyMsg('沒有符合的紀錄');
   }
 
