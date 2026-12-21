@@ -551,7 +551,7 @@ function make(K) {
     if (!isThis) h += '<form data-submit="devReg"><div class="grid2">' + field('名稱', 'label', '', { req: true, ph: '例如：蘋果班電腦', max: 30 }) + field('教室（可不填）', 'room', '', { ph: '與排班教室相同，可不填', max: 30 }) + '</div><button class="btn" type="submit">把這台註冊為校內電腦</button></form>';
     h += '</div>';
     h += '<div class="sectitle">已註冊的校內電腦</div><div id="devlist">' + ((st.devs || []).length ? '<div class="card scroll"><table class="tbl"><tr><th>名稱</th><th>教室</th><th>狀態</th><th>最後使用</th><th></th></tr>' + st.devs.map(function (d) {
-      return '<tr><td><b>' + esc(d.Label) + '</b></td><td>' + esc(d.Room || '不指定') + '</td><td>' + esc(d.Status) + '</td><td>' + esc(d.LastUsed ? String(d.LastUsed).slice(0, 10) : '—') + '</td><td>' + (d.Status === '啟用' ? '<button class="btn ghost sm" data-act="devRevoke" data-id="' + esc(d.DeviceID) + '">停用</button>' : '') + '</td></tr>';
+      return '<tr><td><b>' + esc(d.Label) + '</b></td><td>' + esc(d.Room || '不指定') + '</td><td>' + esc(d.Status) + '</td><td>' + esc(d.LastUsed ? String(d.LastUsed).slice(0, 10) : '—') + '</td><td>' + (d.Status === '啟用' ? '<button class="btn ghost sm" data-act="devRevoke" data-id="' + esc(d.DeviceID) + '">停用</button> ' : '') + (me().Role === 0 ? '<button class="btn ghost sm" data-act="devEditOpen" data-id="' + esc(d.DeviceID) + '">改名</button> <button class="btn ghost sm" data-act="devDel" data-id="' + esc(d.DeviceID) + '">刪除</button>' : '') + '</td></tr>';
     }).join('') + '</table></div>' : emptyMsg('還沒有註冊任何校內電腦')) + '</div>';
     if (me().Role === 0) h += '<div class="card"><h3 style="margin-top:0">📍 學校位置</h3><p class="muted" style="margin-top:0">請<b>人在學校</b>時，用手機或電腦按下面按鈕，把目前位置存成學校位置。範圍大小與「只標記／擋下」模式，請到「系統設定」調整。</p><button class="btn ghost" data-act="setSchoolPos">📍 把我現在的位置設為學校位置</button></div>';
     h += '<p class="meta">定位只在簽到時檢查是否在學校，不記錄行蹤；系統不儲存老師的座標。</p>';
@@ -679,6 +679,11 @@ function make(K) {
       },
       review: async function (el) { await C('review', { signId: el.dataset.id, decision: el.dataset.d }); await loadRec(); A.renderView(); },
       sign: function (el) { return geoSign(el.dataset.id, el.dataset.k); },
+      devEditOpen: function (el) {
+        var d = (st.devs || []).filter(function (x) { return x.DeviceID === el.dataset.id; })[0]; if (!d) return;
+        A.openModal('<h3>修改校內電腦</h3><form data-submit="devEdit"><input type="hidden" name="id" value="' + esc(d.DeviceID) + '"><div class="grid2">' + field('名稱', 'label', d.Label, { req: true, max: 30 }) + field('教室（可不填）', 'room', d.Room || '', { max: 30 }) + '</div><div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mcancel">取消</button><button class="btn" type="submit">儲存</button></div></form>', { mcancel: function () { A.closeModal(); } });
+      },
+      devDel: async function (el) { var d = (st.devs || []).filter(function (x) { return x.DeviceID === el.dataset.id; })[0]; if (!d) return; if (!(await ask('確定刪除「' + d.Label + '」的登記紀錄？刪除後無法復原，那台電腦要重新註冊才能再當校內電腦。', '刪除'))) return; await C('deviceDelete', { id: el.dataset.id }); A.refresh(); },
       devRevoke: async function (el) { if (!(await ask('停用後，這台電腦要重新註冊才能再當校內電腦簽到。確定停用？', '停用'))) return; await C('deviceRevoke', { id: el.dataset.id }); A.refresh(); },
       setSchoolPos: async function () {
         if (!(await ask('把「現在這個位置」存成學校位置？請確認您現在人在學校。', '設為學校位置'))) return;
@@ -791,6 +796,7 @@ function make(K) {
                 await C('tempAdd', { date: st.rollDate, room: d.room, lines: d.lines }); A.closeModal(); await A.refresh();
       },
       rsClearGo: async function (f) { var d = formData(f); A.closeModal(); await C('rollClear', { confirm: d.confirm }); },
+      devEdit: async function (f) { A.closeModal(); await C('deviceUpdate', { id: f.id.value, label: f.label.value, room: f.room.value }); A.refresh(); },
       devReg: async function (f) { var d = await C('deviceRegister', { label: f.label.value, room: f.room.value }); lsSet('ngp_dev', d.token); A.refresh(); },
       makeupSave: async function (f) { A.closeModal(); await C('sign', { shiftId: f.shiftId.value, kind: f.kind.value, makeup: true, reason: f.reason.value }); A.refresh(); },
       subSave: async function (f) { var d = formData(f); A.closeModal(); await C('setSub', { shiftId: d.shiftId, subUserId: d.subUserId }); A.refresh(); },

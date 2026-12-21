@@ -9,7 +9,7 @@
 var CFG = window.APP_CONFIG || {};
 var ROLE = { 0: '創建者', 1: '後台管理員', 2: '使用者', 9: '借閱人（不能登入）' };
 var S = { token: null, user: null, settings: { SchoolName: '校務平台', Classes: [] }, modules: [], view: 'home', mod: null, tab: null, lastTab: {},
-  users: null, cfg: null, pq: '', peopleF: '' };
+  users: null, cfg: null, pq: '', peopleF: '', peoplePerm: '' };
 var MODS = {};
 var $ = function (s, r) { return (r || document).querySelector(s); };
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -315,13 +315,16 @@ function viewProfile() {
 
 // ───────── 人員（後台管理員以上） ─────────
 function viewPeople() {
-  var rows = S.users.filter(function (u) { return (!S.peopleF || String(u.Role) === S.peopleF) && (!S.pq || [u.Name, u.Class, u.Email, u.LoginName].join(' ').toLowerCase().indexOf(S.pq.toLowerCase()) >= 0); });
-  return '<div class="toolbar" style="grid-template-columns:2fr 1fr auto"><input id="pq" type="search" placeholder="搜尋姓名、班級、信箱" value="' + esc(S.pq) + '"><select id="pf"><option value="">全部身分</option>' + [0, 1, 2, 9].map(function (r) { return '<option value="' + r + '"' + (S.peopleF === String(r) ? ' selected' : '') + '>' + ROLE[r] + '</option>'; }).join('') + '</select><button class="btn" data-act="newUser">＋ 新增</button></div>' +
+  var sensKeys = PERM_DEFS.filter(function (d) { return d[2]; }).map(function (d) { return d[0]; }), permName = function (k) { var r = ''; PERM_DEFS.forEach(function (d) { if (d[0] === k) r = d[1].split('：')[0]; }); return r; };
+  var hasSens = function (u) { return u.Role !== 0 && (u.Perms || []).some(function (k) { return sensKeys.indexOf(k) >= 0; }); };
+  var rows = S.users.filter(function (u) { return (!S.peoplePerm || (S.peoplePerm === 'sens' ? hasSens(u) : (u.Role !== 0 && (u.Perms || []).indexOf(S.peoplePerm) >= 0))) && (!S.peopleF || String(u.Role) === S.peopleF) && (!S.pq || [u.Name, u.Class, u.Email, u.LoginName].join(' ').toLowerCase().indexOf(S.pq.toLowerCase()) >= 0); });
+  var permSel = canGrantU() ? '<select id="pp" title="只列出被勾選了這些權限的人（創建者本來就有全部權限，不列入）"><option value="">全部權限</option><option value="sens"' + (S.peoplePerm === 'sens' ? ' selected' : '') + '>持有敏感權限的人</option>' + PERM_DEFS.filter(function (d) { return d[2]; }).map(function (d) { return '<option value="' + d[0] + '"' + (S.peoplePerm === d[0] ? ' selected' : '') + '>' + esc(permName(d[0])) + '</option>'; }).join('') + '</select>' : '';
+  return '<div class="toolbar" style="grid-template-columns:' + (permSel ? '2fr 1fr 1fr auto' : '2fr 1fr auto') + '"><input id="pq" type="search" placeholder="搜尋姓名、班級、信箱" value="' + esc(S.pq) + '"><select id="pf"><option value="">全部身分</option>' + [0, 1, 2, 9].map(function (r) { return '<option value="' + r + '"' + (S.peopleF === String(r) ? ' selected' : '') + '>' + ROLE[r] + '</option>'; }).join('') + '</select>' + permSel + '<button class="btn" data-act="newUser">＋ 新增</button></div>' +
     '<div class="muted" style="margin:0 2px 10px">共 ' + rows.length + ' 人<span class="pres on" style="margin-left:10px"><i></i>線上 ' + rows.filter(function (u) { return u.Online; }).length + ' 人</span></div>' + (rows.length ? rows.map(function (u) {
       var st = !u.Active ? '<span class="chip st-other">已停用</span>' : u.Paused ? '<span class="chip st-逾期">⏸ 暫停借書</span>' : (u.Role !== 9 && !u.HasPassword ? '<span class="chip st-預約中">' + (u.CodePending ? '待啟用' : '啟用碼過期') + '</span>' : '');
       var meta = [u.Class && '<span>' + esc(u.Class) + '</span>', u.Email && '<span>' + esc(u.Email) + '</span>', u.Phone && '<span>' + esc(u.Phone) + '</span>'].filter(Boolean).join('');
       return '<div class="card"><div class="loanrow"><div class="grow"><div style="font-weight:700;font-size:calc(18px*var(--fs,1))">' + esc(u.Name) + (u.Role !== 9 ? '<span class="pres ' + (u.Online ? 'on' : 'off') + '"><i></i>' + (u.Online ? '線上' : '離線') + '</span>' : '') + '</div>' +
-        '<div class="meta"><span>' + esc(ROLE[u.Role]) + '</span>' + (u.Title ? '<span>職稱 ' + esc(u.Title) + '</span>' : '') + (u.Nick ? '<span>暱稱 ' + esc(u.Nick) + '</span>' : '') + (u.LoginName ? '<span>帳號 ' + esc(u.LoginName) + '</span>' : '') + (u.Note ? '<span>' + esc(u.Note) + '</span>' : '') + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + '</div>' + st + '</div>' +
+        '<div class="meta"><span>' + esc(ROLE[u.Role]) + '</span>' + (u.Title ? '<span>職稱 ' + esc(u.Title) + '</span>' : '') + (u.Nick ? '<span>暱稱 ' + esc(u.Nick) + '</span>' : '') + (u.LoginName ? '<span>帳號 ' + esc(u.LoginName) + '</span>' : '') + (canGrantU() && hasSens(u) ? '<span style="color:#b9770e;font-weight:700">🔑 ' + (u.Perms || []).filter(function (k) { return sensKeys.indexOf(k) >= 0; }).map(permName).join('、') + '</span>' : '') + (u.Note ? '<span>' + esc(u.Note) + '</span>' : '') + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + '</div>' + st + '</div>' +
         '<div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="editUser" data-id="' + esc(u.UserID) + '">編輯</button>' +
         (isStaff() && (isAdmin() || u.Role >= 2) && u.Role !== 9 ? '<button class="btn ghost sm" data-act="resetCode" data-id="' + esc(u.UserID) + '">' + (u.HasPassword ? '重設密碼' : '重發啟用碼') + '</button>' : '') + (isAdmin() && u.Role !== 0 && u.UserID !== S.user.UserID ? '<button class="btn ghost sm" style="color:#b3261e" data-act="delUser" data-id="' + esc(u.UserID) + '">🗑 刪除帳號</button>' : '') + '</div></div>';
     }).join('') : emptyMsg('找不到符合的人員'));
@@ -478,6 +481,7 @@ document.addEventListener('keydown', function (e) { if (S.mod && S.mod.onKey) S.
 document.addEventListener('change', function (e) {
   var id = e.target.id;
   if (id === 'pf') { S.peopleF = e.target.value; renderView(); return; }
+  if (id === 'pp') { S.peoplePerm = e.target.value; renderView(); return; }
   if (id === 'usrfile' && e.target.files[0]) { var fu = new FileReader(); fu.onload = function () { var go = function (t) { $('#usrtext').value = t; prepUsers(t); }; if (window.NGPXlsx && NGPXlsx.isXlsx(fu.result)) NGPXlsx.toText(fu.result).then(go, function (er) { toast(er.message || '讀不了這個 Excel 檔', 'err'); }); else go(decodeBuf(fu.result)); }; fu.readAsArrayBuffer(e.target.files[0]); return; }
   if (e.target.id === 'lgActor' || e.target.id === 'lgAct' || e.target.id === 'lgRole') { LOGN = 100; renderLog(); }
   if (S.mod && S.mod.onChange) S.mod.onChange(e);
