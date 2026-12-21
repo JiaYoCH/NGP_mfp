@@ -137,6 +137,7 @@ function make(K) {
   var STAFF = ['records', 'shifts', 'stuadmin'];
 
   // ───────── 共用元件 ─────────
+  var ABS = ['病假', '事假', '喪假']; // 沒來的：不用填接送
   function slotText(v) { return v.Slot + '（' + v.Open + (K.id === 'asc' ? ' 起簽到，' + v.End + ' 前；' + v.OutFrom + ' 後簽退' : ' 起簽到，' + v.OutFrom + ' 後簽退') + '）'; }
   function whoLine(v) {
     var m = me();
@@ -253,20 +254,20 @@ function make(K) {
     var cls = [], rms = []; rows.forEach(function (r) { if (cls.indexOf(r.Class) < 0) cls.push(r.Class); if (rms.indexOf(r.Room) < 0) rms.push(r.Room); });
     if (st.rollCls && cls.indexOf(st.rollCls) < 0) st.rollCls = ''; if (st.rollRoom && rms.indexOf(st.rollRoom) < 0) st.rollRoom = '';
     var show = rows.filter(function (r) { return (!st.rollCls || r.Class === st.rollCls) && (!st.rollRoom || r.Room === st.rollRoom); });
-    var n = { '簽到': 0, '病假': 0, '事假': 0, '其他': 0, '': 0 }, late = 0; show.forEach(function (r) { n[r.Status]++; if (r.Late === '是') late++; });
-    sum.innerHTML = '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span>共 <b>' + show.length + '</b> 位：簽到 <b>' + n['簽到'] + '</b>・病假 <b>' + n['病假'] + '</b>・事假 <b>' + n['事假'] + '</b>・其他 <b>' + n['其他'] + '</b>・未點名 <b>' + n[''] + '</b>・超時接送 <b>' + late + '</b>' + (function () { var t = show.filter(function (r) { return r.Temp; }); return t.length ? '・臨托 <b>' + t.length + '</b> 位共 <b>' + t.reduce(function (s, r) { return s + (r.Hours || 0); }, 0) + '</b> 小時' : ''; })() + '</span>' +
+    var SL = d.status.concat(show.some(function (r) { return r.Status === '其他'; }) ? ['其他'] : []), stTxt = function (L) { var m = { '': 0 }, lt = 0; SL.forEach(function (x) { m[x] = 0; }); L.forEach(function (r) { m[r.Status] = (m[r.Status] || 0) + 1; if (r.Late === '是') lt++; }); return SL.map(function (x) { return x + ' <b>' + m[x] + '</b>'; }).join('・') + '・未點名 <b>' + m[''] + '</b>・超時接送 <b>' + lt + '</b>'; };
+    sum.innerHTML = '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span>共 <b>' + show.length + '</b> 位：' + stTxt(show) + (function () { var t = show.filter(function (r) { return r.Temp; }); return t.length ? '・臨托 <b>' + t.length + '</b> 位共 <b>' + t.reduce(function (s, r) { return s + (r.Hours || 0); }, 0) + '</b> 小時' : ''; })() + '</span>' +
       (rms.length > 1 ? '<select id="rollroom" style="width:auto;min-height:40px"><option value="">全部教室</option>' + rms.map(function (c) { return '<option value="' + esc(c) + '"' + (c === st.rollRoom ? ' selected' : '') + '>' + esc(c || '（未分教室）') + '</option>'; }).join('') + '</select>' : '') +
       (cls.length > 1 ? '<select id="rollcls" style="width:auto;min-height:40px"><option value="">全部班級</option>' + cls.map(function (c) { return '<option' + (c === st.rollCls ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : '') + '</div>';
     if (!rows.length) { box.innerHTML = emptyMsg(d.isStaff ? '點名名單還沒有學生，請到「🧒 點名名單」勾選參加的學生' : '點名名單還沒有學生，請洽後台管理員'); return; }
     var opt = function (list, v, ph) { return '<option value="">' + ph + '</option>' + list.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); };
     var by = {}, order = []; show.forEach(function (r) { if (!by[r.Class]) { by[r.Class] = []; order.push(r.Class); } by[r.Class].push(r); });
-    var cnt = function (L) { var m = { '簽到': 0, '病假': 0, '事假': 0, '其他': 0, '': 0 }, lt = 0; L.forEach(function (r) { m[r.Status]++; if (r.Late === '是') lt++; }); return '簽到 <b>' + m['簽到'] + '</b>・病假 <b>' + m['病假'] + '</b>・事假 <b>' + m['事假'] + '</b>・其他 <b>' + m['其他'] + '</b>・未點名 <b>' + m[''] + '</b>・超時接送 <b>' + lt + '</b>'; };
+    var cnt = stTxt;
     // 全部學生合成一張表；裡面依班級（照「班級清單」的順序）分段，每段上面有一條分隔線與班級名稱、人數
     var sepRow = function (c, L) { return '<tr class="rl-sep"><td colspan="6"><b>' + esc(c) + '</b><span class="muted">　' + L.length + ' 位　' + cnt(L) + '</span></td></tr>'; };
     var rowHtml = function (r) {
-      var k = esc(r.Key), off = r.Status === '病假' || r.Status === '事假', dis = !can || r._busy ? ' disabled' : '', ddis = dis || off ? ' disabled' : '';
+      var k = esc(r.Key), off = ABS.indexOf(r.Status) >= 0, dis = !can || r._busy ? ' disabled' : '', ddis = dis || off ? ' disabled' : '';
       return '<tr' + (r.Late === '是' ? ' class="rl-late-row"' : '') + '><td data-l="教室">' + esc(r.Room || '—') + '</td><td data-l="姓名"><b>' + esc(r.Name) + '</b></td>' +
-        '<td data-l="出席狀況"><select class="rl-st" data-k="' + k + '"' + dis + '>' + opt(d.status, r.Status, '（請選擇）') + '</select></td>' +
+        '<td data-l="出席狀況"><select class="rl-st" data-k="' + k + '"' + dis + '>' + opt(r.Status === '其他' ? d.status.concat(['其他']) : d.status, r.Status, '（請選擇）') + '</select></td>' +
         '<td data-l="超時接送"><select class="rl-late" data-k="' + k + '"' + ddis + '>' + ['否', '是'].map(function (x) { return '<option' + (x === r.Late ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></td>' +
         '<td data-l="接送人"><select class="rl-by" data-k="' + k + '"' + ddis + '>' + opt(d.picks, r.PickBy, '（請選擇）') + '</select>' + (r.PickBy === '其他' ? '<input class="rl-oth' + (r.PickOther ? '' : ' need') + '" data-k="' + k + '" value="' + esc(r.PickOther) + '" maxlength="20" placeholder="是誰？（必填）"' + ddis + '>' : '') + '</td>' +
         '<td data-l="註記">' + (r.Temp ? chip('臨托 ' + r.Hours + 'h', 'st-預約中') + ' ' : '') + rollNote(r) + (r.Temp && can ? ' <button class="btn ghost sm" data-act="tempDel" data-k="' + k + '">移除</button>' : '') + '</td></tr>';
@@ -277,7 +278,7 @@ function make(K) {
     var row = (st.roll ? st.roll.rows : []).filter(function (r) { return r.Key === key; })[0]; if (!row || row._busy) return;
     var old = JSON.parse(JSON.stringify(row)); row._busy = true;
     if (patch.status !== undefined) row.Status = patch.status; if (patch.late !== undefined) row.Late = patch.late; if (patch.pickBy !== undefined) { row.PickBy = patch.pickBy; if (patch.pickBy !== '其他') row.PickOther = ''; } if (patch.pickOther !== undefined) row.PickOther = patch.pickOther;
-    if (row.Status === '病假' || row.Status === '事假') { row.Late = '否'; row.PickBy = ''; row.PickOther = ''; }
+    if (ABS.indexOf(row.Status) >= 0) { row.Late = '否'; row.PickBy = ''; row.PickOther = ''; }
     renderRoll();
     try { var r = await C('rollSave', Object.assign({ date: st.rollDate, key: key }, patch)); row.Status = r.Status; row.Late = r.Late; row.PickBy = r.PickBy; row.PickOther = r.PickOther; row.LateCount = r.LateCount; row.Freq = r.Freq; row.By = r.By; delete row._busy; }
     catch (e) { Object.keys(old).forEach(function (k) { row[k] = old[k]; }); delete row._busy; }
