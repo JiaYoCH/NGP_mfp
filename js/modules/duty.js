@@ -221,7 +221,7 @@ function make(K) {
   function mondayOf(ds) { var w = wdOf(ds); return dAdd(ds, w === 0 ? -6 : 1 - w); }
   async function loadRoll() {
     var today = localToday(), staff = cn('roster');
-    if (!st.rollDate || !staff) st.rollDate = (!staff || isWorkday(today)) ? today : dAdd(mondayOf(today), 7);
+    if (!st.rollDate) st.rollDate = (!staff || isWorkday(today)) ? today : dAdd(mondayOf(today), 7);
     st.rollErr = '';
     try { var P = await Promise.all([Q('rollList', { date: st.rollDate }), holLoad(+st.rollDate.slice(0, 4)).catch(function () {})]); st.roll = P[0]; }
     catch (e) { st.roll = null; st.rollErr = e.message || '目前無法查看點名板'; }
@@ -235,17 +235,21 @@ function make(K) {
       var ds = dAdd(mon, i); if (i >= 5 && !isWorkday(ds)) continue; var hi = holInfo(ds), off = !!(hi && hi.off[ds] !== undefined), on = ds === st.rollDate, dis = !staff && ds !== d.today;
       bar += '<button class="btn sm' + (on ? '' : ' ghost') + '" data-act="rollDay" data-d="' + ds + '"' + (dis ? ' disabled' : '') + '>週' + WD[(i + 1) % 7] + ' ' + ds.slice(5).replace('-', '/') + (off ? '（放假）' : '') + (ds === d.today ? '・今天' : '') + '</button>';
     }
+    if (!staff) { // 老師：只能選「自己有排班」的日期查看；不是今天就是唯讀
+      bar = '<button class="btn sm" data-act="rollPick">📅 選擇日期</button><span><b>' + esc(fmtDate(st.rollDate)) + '</b>' + (st.rollDate === d.today ? '（今天）' : '') + '</span>' + (st.rollDate !== d.today ? '<button class="btn sm ghost" data-act="rollDay" data-d="' + d.today + '">回到今天</button>' : '');
+    }
     var nav = staff ? '<button class="btn sm ghost" data-act="rollWeek" data-n="-1">‹ 上週</button><button class="btn sm ghost" data-act="rollWeek" data-n="0">本週</button><button class="btn sm ghost" data-act="rollWeek" data-n="1">下週 ›</button>' : '';
+    var ro = d.readOnly ? '<div class="note" style="margin-bottom:10px">這是 ' + esc(fmtDate(st.rollDate)) + ' 您排班教室的學生名單，只能查看；點名要當天才能填。</div>' : '';
     var hi2 = holInfo(st.rollDate), offDay = hi2 && hi2.off[st.rollDate] !== undefined;
-    return '<div class="muted" style="margin:0 2px 8px">這是學生個人資料，僅供當班使用，請勿外流。選擇後會自動儲存。</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + nav + (K.id === 'asc' && isWorkday(st.rollDate) ? '<button class="btn sm" data-act="tempOpen">＋ 臨托登記</button>' : '') + '</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + bar + '</div>' +
-      (offDay ? '<div class="note" style="margin-bottom:10px">這天是國定假日／休息日（' + esc(hi2.off[st.rollDate] || '放假') + '），一般不用點名。</div>' : '') +
+    return '<div class="muted" style="margin:0 2px 8px">這是學生個人資料，僅供當班使用，請勿外流。選擇後會自動儲存。</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + nav + (K.id === 'asc' && isWorkday(st.rollDate) && !d.readOnly ? '<button class="btn sm" data-act="tempOpen">＋ 臨托登記</button>' : '') + '</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + bar + '</div>' +
+      ro + (offDay ? '<div class="note" style="margin-bottom:10px">這天是國定假日／休息日（' + esc(hi2.off[st.rollDate] || '放假') + '），一般不用點名。</div>' : '') +
       (!isWorkday(st.rollDate) ? '<div class="note" style="margin-bottom:10px">這天不是上班日（週一到週五或補班日），點名板不開放填寫。</div>' : '') +
       '<div id="rollsum" style="margin:0 2px 8px"></div><div id="rolltbl"></div>';
   }
   function rollNote(r) { var a = []; if (r.Freq) a.push(chip('常客', 'st-逾期')); if (r.LateCount) a.push('<span class="muted">超時 ' + r.LateCount + ' 次</span>'); if (r.Alert) a.push('<span class="muted">⚠ ' + esc(r.Alert) + '</span>'); return a.join(' '); }
   function renderRoll() {
     var box = $('#rolltbl'), sum = $('#rollsum'); if (!box || !st.roll) return;
-    var d = st.roll, rows = d.rows, can = isWorkday(st.rollDate);
+    var d = st.roll, rows = d.rows, can = isWorkday(st.rollDate) && !d.readOnly;
     var cls = [], rms = []; rows.forEach(function (r) { if (cls.indexOf(r.Class) < 0) cls.push(r.Class); if (rms.indexOf(r.Room) < 0) rms.push(r.Room); });
     if (st.rollCls && cls.indexOf(st.rollCls) < 0) st.rollCls = ''; if (st.rollRoom && rms.indexOf(st.rollRoom) < 0) st.rollRoom = '';
     var show = rows.filter(function (r) { return (!st.rollCls || r.Class === st.rollCls) && (!st.rollRoom || r.Room === st.rollRoom); });
@@ -565,7 +569,13 @@ function make(K) {
           '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">登記</button></div></form>', { mclose: A.closeModal });
       },
       tempDel: async function (el) { if (!(await ask('移除這位臨托？當天的點名紀錄也會一起清掉。'))) return; await C('tempRemove', { date: st.rollDate, keys: [el.dataset.k] }); await A.refresh(); },
-      rollDay: async function (el) { st.rollDate = el.dataset.d; await A.refresh(); },
+      rollDay: async function (el) { st.rollDate = el.dataset.d; st.rollRoom = null; st.rollCls = ''; A.closeModal(); await A.refresh(); },
+      rollPick: function () {
+        var d = st.roll || {}, ds = (d.myDates || []).slice(); if (ds.indexOf(d.today) < 0) ds.push(d.today); ds.sort();
+        A.openModal('<h3>📅 選擇要查看的上班日期</h3><p class="muted" style="margin-top:0">只列出您有排班（含代課）的日子。只有今天可以點名，其他日子只能查看名單。</p><div class="stack" style="display:flex;flex-direction:column;gap:8px">' +
+          ds.map(function (x) { return '<button class="btn' + (x === st.rollDate ? '' : ' ghost') + '" data-act="rollDay" data-d="' + x + '">' + esc(fmtDate(x)) + (x === d.today ? '・今天' : x < d.today ? '・已過' : '') + '</button>'; }).join('') + '</div>' +
+          '<div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn ghost" data-act="mclose">關閉</button></div>', { mclose: A.closeModal });
+      },
       rollWeek: async function (el) { var n = Number(el.dataset.n); st.rollDate = n === 0 ? localToday() : dAdd(mondayOf(st.rollDate), n * 7); if (n === 0 && !isWorkday(st.rollDate)) st.rollDate = dAdd(mondayOf(st.rollDate), 7); await A.refresh(); },
       rsAll: function (el) { var on = el.dataset.v === '1'; st.rsel = {}; if (on) (st.rset.students || []).forEach(function (x) { if (!x.In) st.rsel[x.Key] = true; }); A.renderView(); },
       rsAdd: async function () {
