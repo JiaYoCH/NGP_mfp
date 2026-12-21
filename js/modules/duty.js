@@ -238,7 +238,7 @@ function make(K) {
     if (!staff) { // 老師：只能選「自己有排班」的日期查看；不是今天就是唯讀
       bar = '<button class="btn sm" data-act="rollPick">📅 選擇日期</button><span><b>' + esc(fmtDate(st.rollDate)) + '</b>' + (st.rollDate === d.today ? '（今天）' : '') + '</span>' + (st.rollDate !== d.today ? '<button class="btn sm ghost" data-act="rollDay" data-d="' + d.today + '">回到今天</button>' : '');
     }
-    var nav = staff ? '<button class="btn sm ghost" data-act="rollWeek" data-n="-1">‹ 上週</button><button class="btn sm ghost" data-act="rollWeek" data-n="0">本週</button><button class="btn sm ghost" data-act="rollWeek" data-n="1">下週 ›</button>' : '';
+    var nav = staff ? '<button class="btn sm" data-act="rollPick">📅 選擇日期</button><button class="btn sm ghost" data-act="rollWeek" data-n="-1">‹ 上週</button><button class="btn sm ghost" data-act="rollWeek" data-n="0">本週</button><button class="btn sm ghost" data-act="rollWeek" data-n="1">下週 ›</button>' : '';
     var ro = d.readOnly ? '<div class="note" style="margin-bottom:10px">這是 ' + esc(fmtDate(st.rollDate)) + ' 您排班教室的學生名單，只能查看；點名要當天才能填。</div>' : '';
     var hi2 = holInfo(st.rollDate), offDay = hi2 && hi2.off[st.rollDate] !== undefined;
     return '<div class="muted" style="margin:0 2px 8px">這是學生個人資料，僅供當班使用，請勿外流。選擇後會自動儲存。</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + nav + (K.id === 'asc' && isWorkday(st.rollDate) && !d.readOnly ? '<button class="btn sm" data-act="tempOpen">＋ 臨托登記</button>' : '') + '</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + bar + '</div>' +
@@ -569,8 +569,13 @@ function make(K) {
           '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">登記</button></div></form>', { mclose: A.closeModal });
       },
       tempDel: async function (el) { if (!(await ask('移除這位臨托？當天的點名紀錄也會一起清掉。'))) return; await C('tempRemove', { date: st.rollDate, keys: [el.dataset.k] }); await A.refresh(); },
-      rollDay: async function (el) { st.rollDate = el.dataset.d; st.rollRoom = null; st.rollCls = ''; A.closeModal(); await A.refresh(); },
+      rollDay: async function (el) { st.rollDate = el.dataset.d; if (!cn('roster')) { st.rollRoom = null; st.rollCls = ''; } A.closeModal(); await A.refresh(); },
+      rollGo: async function () { var v = (document.getElementById('rollgo') || {}).value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) { A.toast('請選擇日期'); return; } st.rollDate = v; A.closeModal(); await A.refresh(); },
       rollPick: function () {
+        if (cn('roster')) { // 管理員以上：任何日期都能直接指定
+          A.openModal('<h3>📅 選擇要查看的日期</h3><p class="muted" style="margin-top:0">可以選任何一天，查看那天的點名名單。</p><input type="date" id="rollgo" value="' + esc(st.rollDate) + '" style="width:100%;min-height:44px"><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn ghost" data-act="mclose">取消</button><button type="button" class="btn" data-act="rollGo">查看</button></div>', { mclose: A.closeModal });
+          return;
+        }
         var d = st.roll || {}, ds = (d.myDates || []).slice(); if (ds.indexOf(d.today) < 0) ds.push(d.today); ds.sort();
         A.openModal('<h3>📅 選擇要查看的上班日期</h3><p class="muted" style="margin-top:0">只列出您有排班（含代課）的日子。只有今天可以點名，其他日子只能查看名單。</p><div class="stack" style="display:flex;flex-direction:column;gap:8px">' +
           ds.map(function (x) { return '<button class="btn' + (x === st.rollDate ? '' : ' ghost') + '" data-act="rollDay" data-d="' + x + '">' + esc(fmtDate(x)) + (x === d.today ? '・今天' : x < d.today ? '・已過' : '') + '</button>'; }).join('') + '</div>' +
