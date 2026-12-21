@@ -452,7 +452,7 @@ function make(K) {
     renderRecSum();
     var l = $('#reclist'); if (!l || !st.rec) return; var rows = recFiltered();
     l.innerHTML = rows.length ? '<div class="card scroll"><table class="tbl"><tr><th>日期</th><th>時段</th><th>教室</th><th>排班</th><th>實際簽到者</th><th>簽到</th>' + (K.needOut ? '<th>簽退</th>' : '') + '<th>狀態</th></tr>' + rows.map(function (x) {
-      return '<tr><td>' + esc(fmtDate(x.Date)) + '</td><td>' + esc(x.Slot) + '</td><td>' + esc(x.Room) + '</td><td>' + esc(x.Name) + '</td><td>' + esc(x.SignerName) + (x.SubName ? '<div class="meta">代課</div>' : '') + '</td><td>' + esc(hm(x.InAt)) + (x.InMode === '補打卡' ? '<div class="meta">補打卡：' + esc(x.InReason) + '</div>' : '') + (x.Late ? '<div class="meta" style="color:#b9770e">晚到</div>' : '') + '</td>' + (K.needOut ? '<td>' + esc(hm(x.OutAt)) + (x.OutMode === '補打卡' ? '<div class="meta">補簽退：' + esc(x.OutReason) + '</div>' : '') + '</td>' : '') + '<td>' + esc(x.State) + '</td></tr>';
+      return '<tr><td>' + esc(fmtDate(x.Date)) + '</td><td>' + esc(x.Slot) + '</td><td>' + esc(x.Room) + '</td><td>' + esc(x.Name) + '</td><td>' + esc(x.SignerName) + (x.SubName ? '<div class="meta">代課</div>' : '') + '</td><td>' + esc(hm(x.InAt)) + (x.InMode === '補打卡' ? '<div class="meta">補打卡：' + esc(x.InReason) + '</div>' : '') + (x.Late ? '<div class="meta" style="color:#b9770e">晚到</div>' : '') + geoNote(x.GeoIn) + '</td>' + (K.needOut ? '<td>' + esc(hm(x.OutAt)) + (x.OutMode === '補打卡' ? '<div class="meta">補簽退：' + esc(x.OutReason) + '</div>' : '') + geoNote(x.GeoOut) + '</td>' : '') + '<td>' + esc(x.State) + '</td></tr>';
     }).join('') + '</table></div>' : emptyMsg('沒有符合的紀錄');
   }
 
@@ -502,6 +502,54 @@ function make(K) {
   async function loadSched() { var r = monthRange(st.month); var P = await Promise.all([Q('schedule', { from: r.from, to: r.to }), loadPeople(), holLoad(+st.month.slice(0, 4))]); st.sch = P[0]; }
   async function loadAdm() { var r = monthRange(st.am); var P = await Promise.all([Q('schedule', { from: r.from, to: r.to }), holLoad(+st.am.slice(0, 4))]); st.adm = P[0]; }
   async function loadRec() { st.rec = await Q('records', { from: st.rf.from, to: st.rf.to }); }
+  // ───────── 簽到定位（手機：在學校範圍內才算有效；校內電腦：管理員註冊過就算） ─────────
+  function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function lsSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
+  function rnd() { var a = new Uint8Array(16); (window.crypto || window.msCrypto).getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function browserId() { var b = lsGet('ngp_bid'); if (!b) { b = rnd(); lsSet('ngp_bid', b); } return b; }
+  function getPos() {
+    return new Promise(function (res, rej) {
+      if (!navigator.geolocation) return rej({ code: 0 });
+      navigator.geolocation.getCurrentPosition(function (p) { res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); }, function (e) { rej(e || { code: 0 }); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    });
+  }
+  function failBox(msg) { A.openModal('<h3>簽到失敗</h3><p>' + esc(msg) + '</p><div class="row" style="justify-content:flex-end"><button class="btn" data-act="mcancel">知道了</button></div>', { mcancel: function () { A.closeModal(); } }); }
+  function geoNote(s) { if (!s) return ''; var bad = /無效|可疑|其他人|不同|第一次/.test(s); return '<div class="meta"' + (bad ? ' style="color:#c0392b"' : '') + '>' + esc(s) + '</div>'; }
+  var signing = false;
+  async function geoSign(shiftId, kind) {
+    if (signing) return; signing = true;
+    try {
+      var dev = lsGet('ngp_dev'), p = { shiftId: shiftId, kind: kind, bid: browserId() };
+      var ch = await Q('geoChallenge', dev ? { device: dev } : {});
+      if (ch.mode !== 'off') {
+        if (dev && ch.deviceOk) p.device = dev;
+        else {
+          if (dev) lsSet('ngp_dev', ''); // 憑證已被停用或失效，這台不再當校內電腦
+          toast('正在確認您在學校…（定位只在簽到時檢查是否在學校，不記錄行蹤）');
+          try { var pos = await getPos(); p.geo = { nonce: ch.nonce, lat: pos.lat, lng: pos.lng, acc: pos.acc }; } catch (e) { /* 沒有定位資料：交給後台依模式處理 */ }
+        }
+      }
+      var d = await A.call(K.id + '.sign', p);
+      A.refresh(); return d;
+    } catch (e) {
+      if (e.code === 'GEO') failBox(e.message.replace(/^簽到失敗：/, ''));
+      else if (e.code !== 'AUTH' && e.code !== 'HOLD') toast(e.message, 'err');
+      A.refresh();
+    } finally { signing = false; }
+  }
+  // 後台：校內裝置
+  function viewDevices() {
+    var isThis = !!lsGet('ngp_dev'), h = '<div class="card"><h3 style="margin-top:0">🖥 這台電腦</h3>';
+    h += isThis ? '<p>這台電腦<b>已註冊</b>為校內電腦，簽到時顯示「校內電腦簽到」。</p>' : '<p class="muted">這台電腦還沒註冊。請在要註冊的教室電腦上，用管理員帳號登入後在這裡註冊。</p>';
+    if (!isThis) h += '<form data-submit="devReg"><div class="grid2">' + field('名稱', 'label', '', { req: true, ph: '例如：蘋果班電腦', max: 30 }) + field('教室（可不填）', 'room', '', { ph: '與排班教室相同，可不填', max: 30 }) + '</div><button class="btn" type="submit">把這台註冊為校內電腦</button></form>';
+    h += '</div>';
+    h += '<div class="sectitle">已註冊的校內電腦</div><div id="devlist">' + ((st.devs || []).length ? '<div class="card scroll"><table class="tbl"><tr><th>名稱</th><th>教室</th><th>狀態</th><th>最後使用</th><th></th></tr>' + st.devs.map(function (d) {
+      return '<tr><td><b>' + esc(d.Label) + '</b></td><td>' + esc(d.Room || '不指定') + '</td><td>' + esc(d.Status) + '</td><td>' + esc(d.LastUsed ? String(d.LastUsed).slice(0, 10) : '—') + '</td><td>' + (d.Status === '啟用' ? '<button class="btn ghost sm" data-act="devRevoke" data-id="' + esc(d.DeviceID) + '">停用</button>' : '') + '</td></tr>';
+    }).join('') + '</table></div>' : emptyMsg('還沒有註冊任何校內電腦')) + '</div>';
+    if (me().Role === 0) h += '<div class="card"><h3 style="margin-top:0">📍 學校位置</h3><p class="muted" style="margin-top:0">請<b>人在學校</b>時，用手機或電腦按下面按鈕，把目前位置存成學校位置。範圍大小與「只標記／擋下」模式，請到「系統設定」調整。</p><button class="btn ghost" data-act="setSchoolPos">📍 把我現在的位置設為學校位置</button></div>';
+    h += '<p class="meta">定位只在簽到時檢查是否在學校，不記錄行蹤；系統不儲存老師的座標。</p>';
+    return h;
+  }
   function doSignResult() { return A.refresh(); }
 
   A.registerModule({
@@ -511,6 +559,7 @@ function make(K) {
       // 順序：老師都能用的在前，後台管理員才有的接在後面
       var t = [{ id: 'today', label: '✍️ 今日簽到' }, { id: 'roll', label: '🧒 點名接送' }, { id: 'sched', label: '📅 排班表' }, { id: 'stu', label: '👨‍🎓 學生連絡資訊' }, { id: 'records', label: '📊 簽到紀錄' }];
       var uc = user.Can || []; if (uc.indexOf('shifts') >= 0) t.push({ id: 'shifts', label: '📝 排班管理' }); if (uc.indexOf('roster') >= 0) t.push({ id: 'stuadmin', label: '🗂 學生名冊' }, { id: 'rollset', label: '🧒 點名名單' });
+      if (K.id === 'asc' && user.Role <= 1) t.push({ id: 'devices', label: '🖥 校內裝置' });
       return t;
     },
     load: async function (tab) {
@@ -526,9 +575,10 @@ function make(K) {
       else if (tab === 'stuadmin') st.stu = (await Q('students', { full: 1 })).students;
       else if (tab === 'roll') await loadRoll();
       else if (tab === 'dayoff') { /* 資料已在上面載入 */ }
+      else if (tab === 'devices') st.devs = (await Q('deviceList')).devices;
       else if (tab === 'rollset') { st.rset = await Q('rollRoster'); st.rsel = {}; if (!st.rsRoom || st.rset.rooms.indexOf(st.rsRoom) < 0) st.rsRoom = st.rset.rooms[0] || ''; if (!st.rx.from) { st.rx.to = today; st.rx.from = monthRange(monthOf(today)).from; } }
     },
-    render: function (tab) { return { today: viewToday, sched: viewSched, stu: viewStu, shifts: viewShifts, dayoff: viewDayoff, records: viewRecords, stuadmin: viewStuAdm, roll: viewRoll, rollset: viewRollSet }[tab](); },
+    render: function (tab) { return { today: viewToday, sched: viewSched, stu: viewStu, shifts: viewShifts, dayoff: viewDayoff, records: viewRecords, stuadmin: viewStuAdm, roll: viewRoll, rollset: viewRollSet, devices: viewDevices }[tab](); },
     mount: function (tab) { if (tab !== 'stu' && Object.keys(st.rev).length) { st.rev = {}; updWm(); } if (tab === 'stu') { renderStuList(); updWm(); } if (tab === 'records') renderRecList(); if (tab === 'stuadmin') renderStuAdm(); if (tab === 'roll') renderRoll(); if (tab === 'rollset') updRollSet(); },
     onInput: function (e) {
       var id = e.target.id;
@@ -620,7 +670,14 @@ function make(K) {
       rsClear: async function () {
         A.openModal('<h3>學期結算：清除點名與接送紀錄</h3><p style="margin:0 0 10px">會清除「' + esc(K.name) + '」所有日期的點名與接送紀錄，<b>「常客」次數也會歸零</b>，無法復原。學生名單和學生名冊不受影響。</p><div class="note" style="margin-bottom:12px">請先按「匯出 CSV」把紀錄存起來。</div><form data-submit="rsClearGo">' + field('請輸入「清除」兩個字確認', 'confirm', '', { req: true, max: 4 }) + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">確定清除</button></div></form>', { mclose: A.closeModal });
       },
-      sign: async function (el) { await C('sign', { shiftId: el.dataset.id, kind: el.dataset.k }); A.refresh(); },
+      sign: function (el) { return geoSign(el.dataset.id, el.dataset.k); },
+      devRevoke: async function (el) { if (!(await ask('停用後，這台電腦要重新註冊才能再當校內電腦簽到。確定停用？', '停用'))) return; await C('deviceRevoke', { id: el.dataset.id }); A.refresh(); },
+      setSchoolPos: async function () {
+        if (!(await ask('把「現在這個位置」存成學校位置？請確認您現在人在學校。', '設為學校位置'))) return;
+        try { var pos = await getPos(); if (pos.acc > 100) { toast('定位不夠精準（誤差較大），請到戶外或窗邊再試一次', 'err'); return; }
+          await A.call('saveSettings', { SchoolLat: String(Math.round(pos.lat * 1e6) / 1e6), SchoolLng: String(Math.round(pos.lng * 1e6) / 1e6) }); toast('已設定學校位置'); }
+        catch (e) { if (e && e.message) toast(e.message, 'err'); else toast('無法取得定位，請允許定位後再試', 'err'); }
+      },
       makeup: function (el) {
         var out = el.dataset.k === 'out';
         A.openModal('<h3>' + (out ? '補簽退' : '補打卡') + '</h3><p class="muted" style="margin-top:0">請寫下原因，送出後由主任核准。</p><form data-submit="makeupSave"><input type="hidden" name="shiftId" value="' + esc(el.dataset.id) + '"><input type="hidden" name="kind" value="' + (out ? 'out' : 'in') + '">' +
@@ -726,6 +783,7 @@ function make(K) {
                 await C('tempAdd', { date: st.rollDate, room: d.room, lines: d.lines }); A.closeModal(); await A.refresh();
       },
       rsClearGo: async function (f) { var d = formData(f); A.closeModal(); await C('rollClear', { confirm: d.confirm }); },
+      devReg: async function (f) { var d = await C('deviceRegister', { label: f.label.value, room: f.room.value }); lsSet('ngp_dev', d.token); A.refresh(); },
       makeupSave: async function (f) { A.closeModal(); await C('sign', { shiftId: f.shiftId.value, kind: f.kind.value, makeup: true, reason: f.reason.value }); A.refresh(); },
       subSave: async function (f) { var d = formData(f); A.closeModal(); await C('setSub', { shiftId: d.shiftId, subUserId: d.subUserId }); A.refresh(); },
       daySave: async function (f) {
