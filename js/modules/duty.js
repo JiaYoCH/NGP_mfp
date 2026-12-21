@@ -443,6 +443,7 @@ function make(K) {
   function renderRecSum() {
     var l = $('#recsum'); if (!l || !st.rec) return; var r = st.rec, L = recSummary();
     l.innerHTML = L.length ? '<div class="card scroll"><table class="tbl"><tr><th>人員</th><th>應簽到</th><th>已簽到</th><th>補打卡</th><th>未簽到</th>' + (K.id === 'vac' ? '<th>晚到</th>' : '') + '</tr>' + L.map(function (s) {
+      if (s.noShift) return '<tr><td><b>' + esc(s.Name) + '</b></td><td colspan="' + (K.id === 'vac' ? 5 : 4) + '" class="meta">期間沒有排班</td></tr>';
       return '<tr><td><b>' + esc(s.Name) + '</b></td><td>' + s.total + '</td><td>' + s.signed + '</td><td>' + s.makeup + '</td><td' + (s.missed ? ' style="color:#c0392b;font-weight:800"' : '') + '>' + s.missed + '</td>' + (K.id === 'vac' ? '<td>' + s.late + '</td>' : '') + '</tr>';
     }).join('') + '</table></div>' : emptyMsg(r.summary.length ? '找不到符合的人員' : '這段期間沒有排班');
   }
