@@ -142,7 +142,7 @@ function make(K) {
 
   // ───────── 共用元件 ─────────
   var ABS = ['病假', '事假', '喪假']; // 沒來的：不用填接送
-  function slotText(v) { return v.Slot + '（' + v.Open + (K.id === 'asc' ? ' 起簽到，' + v.End + ' 前；' + v.OutFrom + ' 後簽退' : ' 起簽到，' + v.OutFrom + ' 後簽退') + '）'; }
+  function slotText(v) { return v.Slot + '（' + v.Open + (K.id === 'asc' ? ' 起簽到，' + v.End + ' 前；' + v.OutFrom + '～' + v.OutEnd + ' 簽退' : ' 起簽到，' + v.OutFrom + '～' + v.OutEnd + ' 簽退') + '）'; }
   function whoLine(v) {
     var m = me();
     if (v.SubName && v.original && !v.mine) return '<div class="meta">您已請 <b>' + esc(v.SubName) + '</b> 代課，這天不用到班</div>';
@@ -172,7 +172,7 @@ function make(K) {
     var wins = K.id === 'asc' ? '課後班 ' + o.windows['1H'].open + ' 起才能簽到；1H 要在 ' + o.windows['1H'].end + ' 前、2H 要在 ' + o.windows['2H'].end + ' 前簽到，超過就要「補打卡」。下班（1H ' + o.windows['1H'].outFrom + '、2H ' + o.windows['2H'].outFrom + '）以後要記得簽退，忘記請用「補簽退」。'
       : '上班日 ' + o.windows['全日'].open + ' 起可以簽到、' + o.windows['全日'].outFrom + ' 以後簽退；超過時間或忘記打卡，請用「補打卡」。';
     var mine = o.mine, t = mine.filter(function (v) { return v.Date === o.today; });
-    var need = mine.filter(function (v) { return v.Date < o.today && (v.canMakeupIn || v.canMakeupOut || /被退回/.test(v.State)); });
+    var need = mine.filter(function (v) { return (v.Date < o.today || v.canMakeupOut) && (v.canMakeupIn || v.canMakeupOut || /被退回/.test(v.State)); });
     var h = '<div class="card"><h3 style="margin-top:0">📅 今天 ' + esc(fmtDate(o.today)) + '　現在 ' + esc(o.now) + '</h3><p class="muted" style="margin:0">' + esc(wins) + '</p></div>';
     h += '<div class="sectitle">今日排班</div>' + (t.length ? t.map(shiftCard).join('') : emptyMsg('今天沒有您的班'));
     if (need.length) h += '<div class="sectitle" style="color:#b9770e">需要補打卡的班（' + need.length + '）</div>' + need.map(shiftCard).join('');
