@@ -147,6 +147,7 @@ function switchTo(x) { store('tok', x.tok); store('meSnap', x.snap); reloadNow()
 // 目前這位不能再用（登出或逾時）：有其他人就切到下一位，沒有就回登入頁
 function leaveCurrent(msg) {
   var cur = S.token; if (cur) acctDrop(cur);
+  _bcQ = []; if (_bcShown) { closeModal(); _bcShown = ''; }
   var rest = acctList(); S.token = null; S.user = null; store('tok', null); store('meSnap', null);
   if (rest.length) { switchTo(rest[0]); return; }
   if (msg) store('ngp_msg', msg);
@@ -247,7 +248,7 @@ async function loadCurrent() {
   else if (S.mod && S.mod.load) await S.mod.load(S.tab);
 }
 function renderView() {
-  var v = $('#view'); if (!v) return;
+  var v = $('#view'); if (!v) return; _dirty = false;
   if (S.mod) { v.innerHTML = S.mod.render(S.tab); if (S.mod.mount) S.mod.mount(S.tab); return; }
   var m = { home: viewHome, profile: viewProfile, people: viewPeople, admin: viewAdmin };
   v.innerHTML = m[S.view]();
@@ -285,7 +286,7 @@ function showWelcome() {
 }
 async function enter(data) {
   S.token = data.token || S.token; S.user = data.user; S.settings = data.settings; S.modules = data.modules || []; store('tok', S.token); saveSnap(); idleMark();
-  await go('home'); showWelcome(); setTimeout(prefetchAll, 1500);
+  await go('home'); showWelcome(); setTimeout(prefetchAll, 1500); _bcQ = []; _bcAt = 0; setTimeout(function () { bcFetch('login'); }, 600);
 }
 // 進首頁後趁空檔先把各功能最常看的資料抓進快取，點進去就不用等
 function prefetchAll() {
@@ -497,6 +498,46 @@ function saveSnap() { var j = JSON.stringify({ user: S.user, settings: S.setting
 // 先「敲一下」後台把它叫醒（Apps Script 閒置後第一次要等幾秒），打開頁面時、以及停留在頁面時每 4 分鐘一次
 function pingApi() { try { if (CFG.API_URL && !document.hidden) fetch(CFG.API_URL + '?ping=1', { mode: 'no-cors' }).catch(function () {}); } catch (e) {} }
 setInterval(pingApi, 240000); document.addEventListener('visibilitychange', function () { if (!document.hidden) pingApi(); });
+// ───────── 自動更新：回到畫面時、以及停留在「今日簽到／點名接送」時每 60 秒，重新讀一次目前這一頁 ─────────
+// 只有模組自己宣告 autoRefresh 的分頁才會更新；正在填寫（輸入框有字、選單正在操作）或開著視窗時不更新，避免蓋掉老師正在打的內容
+var _dirty = false, _autoBusy = false, _autoAt = 0;
+document.addEventListener('input', function (e) { var t = e.target; if (t && t.closest && t.closest('#view') && /^(INPUT|TEXTAREA)$/.test(t.tagName) && !/^(checkbox|radio|button)$/.test(t.type || '')) _dirty = true; }, true);
+document.addEventListener('change', function (e) { var t = e.target; if (t && t.closest && !t.closest('form')) _dirty = false; }, true); // 不在表單裡的欄位（例如點名備註）改完就已經存好，不算「還沒存」
+async function autoRefresh(why) {
+  if (!S.token || !S.user || document.hidden || _autoBusy || !S.mod || !S.mod.autoRefresh) return;
+  var cfg = S.mod.autoRefresh, list = why === 'poll' ? cfg.poll : cfg.show; if (!list || list.indexOf(S.tab) < 0) return;
+  if (Date.now() - _autoAt < (why === 'poll' ? 45000 : 5000)) return; // 太頻繁就略過，省後台的呼叫次數
+  if ($('#modal-root') && $('#modal-root').querySelector('.modal')) return;
+  var a = document.activeElement; if (a && a.closest && a.closest('#view') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  if (_dirty) return;
+  _autoBusy = true; var y = window.scrollY, mod = S.mod, tab = S.tab;
+  try { await mod.load(tab); if (S.mod === mod && S.tab === tab && !_dirty && !($('#modal-root') && $('#modal-root').querySelector('.modal'))) { renderView(); window.scrollTo(0, y); } _autoAt = Date.now(); } catch (e) { /* 失敗就等下一次，不打擾使用者 */ }
+  _autoBusy = false;
+}
+setInterval(function () { autoRefresh('poll'); }, 60000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) autoRefresh('show'); });
+// ───────── 📢 廣播通知：創建者發的訊息會直接跳出視窗，按「我知道了」才算讀過 ─────────
+// 登入後、回到畫面、以及每 60 秒向後台問一次；有別的視窗（例如歡迎畫面）開著就等它關掉再跳出來
+var _bcQ = [], _bcAt = 0, _bcFetching = false, _bcShown = '';
+async function bcFetch(why) {
+  if (!S.token || !S.user || S.user.Role === 9 || document.hidden || _bcFetching) return;
+  if (Date.now() - _bcAt < (why === 'poll' ? 45000 : 5000)) return;
+  _bcFetching = true;
+  try { var d = await apiRaw('bcPending'); _bcAt = Date.now(); _bcQ = (d && d.items) || []; bcShow(); } catch (e) { /* 失敗就等下一次 */ }
+  _bcFetching = false;
+}
+function bcShow() {
+  if (!_bcQ.length || !S.token || !S.user || document.hidden) return;
+  var root = $('#modal-root'); if (root && root.querySelector('.modal')) return;
+  var m = _bcQ[0]; _bcShown = m.MsgID;
+  openModal('<h3>📢 ' + esc(m.Title) + '</h3><div style="white-space:pre-wrap;word-break:break-word;line-height:1.7;margin:8px 0 14px" data-bc="body">' + esc(m.Body) + '</div><div class="muted" style="margin-bottom:10px">發送時間：' + esc(m.At) + (_bcQ.length > 1 ? '　（還有 ' + (_bcQ.length - 1) + ' 則）' : '') + '</div><div class="row" style="justify-content:flex-end"><button class="btn" data-act="bcOk">我知道了</button></div>',
+    { mok: true, bcOk: async function () {
+      var id = m.MsgID; try { await apiRaw('bcAck', { id: id }); } catch (e) { toast(e.message || '送出失敗，請再按一次', 'err'); return; }
+      _bcQ = _bcQ.filter(function (x) { return x.MsgID !== id; }); closeModal(); _bcShown = ''; setTimeout(bcShow, 250);
+    } });
+}
+setInterval(function () { bcFetch('poll'); }, 60000); setInterval(bcShow, 3000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) bcFetch('show'); });
 document.addEventListener('click', function (e) { var m = $('#acctMenu'); if (m && !m.hidden && !e.target.closest('.acct')) m.hidden = true; });
 var _lastMark = 0; ['click', 'keydown', 'touchstart', 'scroll', 'mousemove'].forEach(function (ev) { document.addEventListener(ev, function () { var n = Date.now(); if (n - _lastMark > 5000) { _lastMark = n; idleMark(); } }, { passive: true, capture: true }); });
 setInterval(idleCheck, 30000); document.addEventListener('visibilitychange', function () { if (!document.hidden) idleCheck(); });

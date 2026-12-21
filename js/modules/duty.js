@@ -373,7 +373,7 @@ function make(K) {
       slots +
       roomF +
       '<div class="f"><span>老師<em>*</em>（輸入姓名後按「加入」，可加多位）</span><div class="row"><input id="dpin" list="dl-duty" placeholder="例如：陳" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="t">加入</button></div><div id="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('t') + '</div></div>' +
-      '<div class="f"><span>學助<em>*</em></span><div class="row"><input id="dpin2" list="dl-aide" placeholder="例如：陳" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="a">加入</button></div><div id="achips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('a') + '</div><label class="row" style="gap:6px;margin-top:6px"><input type="checkbox" name="noAide"> 這間教室沒有學助</label></div>' +
+      '<div class="f"><span>學助（選填）</span><div class="row"><input id="dpin2" list="dl-aide" placeholder="例如：陳" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" data-act="chipAdd" data-g="a">加入</button></div><div id="achips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + chipsHtml('a') + '</div></div>' +
       field('備註（選填）', 'note', '', { max: 100 }) + '<button class="btn">排班</button></form>' +
       '<form class="card" data-submit="shiftImport"><h3 style="margin-top:0">📋 貼上排班表</h3><p class="muted" style="margin-top:0">從 Excel 複製貼上，每行一筆：<b>' + (K.id === 'asc' ? '日期　時段　教室　姓名　職稱' : '日期　教室　姓名　職稱') + '</b>。例如 <code>' + (K.id === 'asc' ? '2026/12/14　1H　A教室　湯茱迪　教師' : '2026/12/14　A教室　湯茱迪　教師') + '</code>。職稱填<b>教師</b>或<b>學助</b>（可以不填；有填的話，會和「人員」名單裡的職稱核對，對不上就不匯入，避免把學助排成老師）。姓名若還沒有帳號，會先登記成「姓名(未綁)」，帳號建好再到下方按「綁定帳號」；日期、時段、教室有錯的那一行，會整批不匯入。</p><label class="f"><textarea name="paste" rows="6" placeholder="貼在這裡"></textarea></label><button class="btn">匯入</button></form>' +
       '<div class="card"><h3 style="margin-top:0">🔗 綁定帳號</h3><p class="muted" style="margin-top:0">貼上排班時，還沒有帳號的人會先登記成「姓名(未綁)」，這種班不能簽到、不算薪資。老師的帳號建好後，按這裡就會依<b>帳號姓名（全名完全相同）</b>綁定，綁定前會先預覽。</p><button type="button" class="btn" data-act="bindOpen">🔗 檢查並綁定</button></div>' +
@@ -569,6 +569,7 @@ function make(K) {
 
   var MOD = {
     id: K.id,
+    autoRefresh: { show: ['today', 'roll', 'sched', 'records'], poll: ['today', 'roll'] }, // 回到畫面時更新；今日簽到、點名接送每 60 秒更新
     tabs: function (user) {
       st.me = user.Name;
       // 順序：老師都能用的在前，後台管理員才有的接在後面
@@ -823,8 +824,8 @@ function make(K) {
         if (HT.bad(d)) { toast('選「其他假別」時，請填寫假別名稱'); return; } await C('daySave', { type: d.type, from: d.from, to: d.to, note: d.note, name: d.name }); await loadDays(); A.renderView();
       },
       shiftAdd: async function (f) {
-        var d = formData(f), noAide = !!(f.noAide && f.noAide.checked);
-        if (!d.room) { toast('請選擇教室'); return; } if (!st.chips.length) { toast('請先加入至少一位老師'); return; } if (!st.achips.length && !noAide) { toast('請加入學助；沒有學助請勾選「這間教室沒有學助」'); return; }
+        var d = formData(f);
+        if (!d.room) { toast('請選擇教室'); return; } if (!st.chips.length && !st.achips.length) { toast('請至少加入一位老師或學助'); return; }
         var wd = Array.prototype.map.call(f.querySelectorAll('input[name=wd]:checked'), function (x) { return Number(x.value); });
         if (!wd.length) { toast('請至少勾選一個星期'); return; }
         var skipDates = [], holOk = true; // 紅字（國定假日）自動休息不排班
@@ -833,7 +834,7 @@ function make(K) {
         Object.keys(o.off).forEach(function (k) { if (k >= d.from && k <= d.to && skipDates.indexOf(k) < 0) skipDates.push(k); });
         Object.keys(o.work).forEach(function (k) { if (k >= d.from && k <= d.to) { workDates.push(k); var i = skipDates.indexOf(k); if (i >= 0) skipDates.splice(i, 1); } });
         if (!holOk) toast('抓不到國定假日資料，這次沒有自動略過國定假日，請再檢查排班表');
-        await C('shiftAdd', { skipDates: skipDates, workDates: workDates, from: d.from, to: d.to, slot: d.slot, weekdays: wd, room: d.room, teacherIds: st.chips.map(function (c) { return c.UserID; }), aideIds: st.achips.map(function (c) { return c.UserID; }), noAide: noAide, note: d.note });
+        await C('shiftAdd', { skipDates: skipDates, workDates: workDates, from: d.from, to: d.to, slot: d.slot, weekdays: wd, room: d.room, teacherIds: st.chips.map(function (c) { return c.UserID; }), aideIds: st.achips.map(function (c) { return c.UserID; }), note: d.note });
         st.chips = []; st.achips = []; await loadAdm(); A.renderView();
       },
       roomRen: async function (f) {
