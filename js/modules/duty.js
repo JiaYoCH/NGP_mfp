@@ -137,7 +137,7 @@ function make(K) {
   var STAFF = ['records', 'shifts', 'stuadmin'];
 
   // ───────── 共用元件 ─────────
-  function slotText(v) { return v.Slot + '（' + v.Open + (K.id === 'asc' ? ' 起簽到，' + v.End + ' 前' : ' 起簽到，' + v.OutFrom + ' 後簽退') + '）'; }
+  function slotText(v) { return v.Slot + '（' + v.Open + (K.id === 'asc' ? ' 起簽到，' + v.End + ' 前；' + v.OutFrom + ' 後簽退' : ' 起簽到，' + v.OutFrom + ' 後簽退') + '）'; }
   function whoLine(v) {
     var m = me();
     if (v.SubName && v.original && !v.mine) return '<div class="meta">您已請 <b>' + esc(v.SubName) + '</b> 代課，這天不用到班</div>';
@@ -164,7 +164,7 @@ function make(K) {
   // ───────── 今日簽到 ─────────
   function viewToday() {
     var o = st.ov; if (!o) return emptyMsg('載入中…');
-    var wins = K.id === 'asc' ? '課後班 ' + o.windows['1H'].open + ' 起才能簽到；1H 要在 ' + o.windows['1H'].end + ' 前、2H 要在 ' + o.windows['2H'].end + ' 前簽到，超過就要「補打卡」。只需簽到，不用簽退。'
+    var wins = K.id === 'asc' ? '課後班 ' + o.windows['1H'].open + ' 起才能簽到；1H 要在 ' + o.windows['1H'].end + ' 前、2H 要在 ' + o.windows['2H'].end + ' 前簽到，超過就要「補打卡」。下班（1H ' + o.windows['1H'].outFrom + '、2H ' + o.windows['2H'].outFrom + '）以後要記得簽退，忘記請用「補簽退」。'
       : '上班日 ' + o.windows['全日'].open + ' 起可以簽到、' + o.windows['全日'].outFrom + ' 以後簽退；超過時間或忘記打卡，請用「補打卡」。';
     var mine = o.mine, t = mine.filter(function (v) { return v.Date === o.today; });
     var need = mine.filter(function (v) { return v.Date < o.today && (v.canMakeupIn || v.canMakeupOut || /被退回/.test(v.State)); });
@@ -680,6 +680,17 @@ function make(K) {
       rsClear: async function () {
         A.openModal('<h3>學期結算：清除點名與接送紀錄</h3><p style="margin:0 0 10px">會清除「' + esc(K.name) + '」所有日期的點名與接送紀錄，<b>「常客」次數也會歸零</b>，無法復原。學生名單和學生名冊不受影響。</p><div class="note" style="margin-bottom:12px">請先按「匯出 CSV」把紀錄存起來。</div><form data-submit="rsClearGo">' + field('請輸入「清除」兩個字確認', 'confirm', '', { req: true, max: 4 }) + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">確定清除</button></div></form>', { mclose: A.closeModal });
       },
+      payroll: async function () {
+        var f = st.rf, r = await A.api(K.id + '.payroll', { from: f.from, to: f.to }), vac = K.id === 'vac';
+        var sheet = function (L, tot, who) {
+          var rows = [['班級', who].concat(vac ? ['天數'] : []).concat(['時數', '時薪', '小計'])];
+          L.forEach(function (t) { rows.push([t.Room, t.Name].concat(vac ? [t.Days] : []).concat([t.Hours, t.Rate, t.Amount])); });
+          rows.push(['合計', ''].concat(vac ? [tot.Days] : []).concat([tot.Hours, '', tot.Amount])); return rows;
+        };
+        if (!r.teachers.length && !r.aides.length) { toast('這段期間沒有已簽到的班，沒有可計算的薪資'); return; }
+        downloadXlsx(K.name + '計算薪資_' + r.from + '_' + r.to + '.xlsx', [{ name: '教師薪資', rows: sheet(r.teachers, r.teacherTotal, '教師姓名') }, { name: '學助薪資', rows: sheet(r.aides, r.aideTotal, '學助姓名') }]);
+        toast('已匯出計算薪資' + (r.pending ? '（另有 ' + r.pending + ' 筆補打卡還沒核可，未計入）' : '') + (!r.rates.teacher && !r.rates.aide ? '；時薪還是 0，請到「系統管理」設定時薪' : ''));
+      },
       review: async function (el) { await C('review', { signId: el.dataset.id, decision: el.dataset.d }); await loadRec(); A.renderView(); },
       sign: function (el) { return geoSign(el.dataset.id, el.dataset.k); },
       devEditOpen: function (el) {
@@ -769,12 +780,12 @@ function make(K) {
           var rows = L.map(function (x) {
             var note = [x.SubName ? '代課（替 ' + x.Name + '）' : '', x.InMode === '補打卡' ? '補打卡：' + x.InReason : '', x.Late ? '晚到' : '', x.OutMode === '補打卡' ? '補簽退：' + x.OutReason : ''].filter(Boolean).join('；');
             var m = hrs.exec(x.Slot), hr = '';
-            if (K.needOut) { // 寒暑假：滿一天（預設 8 小時）寫「1日」，不足就寫實際小時「xh」，沒簽退就空白
+            if (K.id === 'vac') { // 寒暑假：滿一天（預設 8 小時）寫「1日」，不足就寫實際小時「xh」，沒簽退就空白
               if (x.InAt && x.OutAt) { var w = (new Date(x.OutAt.replace(' ', 'T')) - new Date(x.InAt.replace(' ', 'T'))) / 3600000; if (w >= dh) { hr = '1日'; fullD++; } else { w = Math.max(0, Math.round(w * 2) / 2); hr = w + 'h'; partH += w; } } else noOut++;
             } else if (m) { h += Number(m[1]); hr = m[1] + 'h'; } else ok = false;
             return [x.Date.replace(/-/g, '/'), x.Slot, x.Room, hm(x.InAt)].concat(K.needOut ? [hm(x.OutAt) || ''] : []).concat([hr, note]);
           });
-          return { name: n, rows: rows, total: K.needOut ? '共 ' + L.length + ' 次：' + (fullD ? fullD + ' 日' : '') + (fullD && partH ? ' ＋ ' : '') + (partH ? partH + 'h' : '') + (!fullD && !partH ? '0' : '') + (noOut ? '（另有 ' + noOut + ' 筆沒簽退，時數未計）' : '') : '共 ' + L.length + ' 次' + (!ok ? '' : '，' + h + ' 小時') };
+          return { name: n, rows: rows, total: K.id === 'vac' ? '共 ' + L.length + ' 次：' + (fullD ? fullD + ' 日' : '') + (fullD && partH ? ' ＋ ' : '') + (partH ? partH + 'h' : '') + (!fullD && !partH ? '0' : '') + (noOut ? '（另有 ' + noOut + ' 筆沒簽退，時數未計）' : '') : '共 ' + L.length + ' 次' + (!ok ? '' : '，' + h + ' 小時') };
         });
         var f = st.rec.from.replace(/-/g, '/'), t = st.rec.to.replace(/-/g, '/');
         var heads = K.needOut ? ['日期', '時段', '教室', '簽到', '簽退', '時數', '備註'] : ['日期', '時段', '教室', '簽到', '時數', '備註'], used = {};
@@ -857,7 +868,7 @@ function make(K) {
   }
 }
 
-make({ id: 'asc', name: '課後班簽到', slots: ['1H', '2H'], needOut: false });
+make({ id: 'asc', name: '課後班簽到', slots: ['1H', '2H'], needOut: true });
 make({ id: 'vac', name: '寒暑假簽到', slots: ['全日'], needOut: true });
 // 行事曆也要用國定假日資料，而且要含學校自己設定的放假／補班（所有人都讀得到 hol.list）
 var SCH = { off: {}, work: {}, ready: false };
