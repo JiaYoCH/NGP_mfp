@@ -205,6 +205,7 @@ function renderShell() {
   // 頂部選單排序：① 全部人都能用 → ② 後台管理員以上才能用 → ③ 只有創建者能用；同一層維持原本順序（不論之後新增什麼功能都照這規則）
   var nav = [['home', '🏠 首頁', null, 0], ['profile', '🙂 個人資料', null, 0]];
   (S.modules || []).forEach(function (info) { var m = MODS[info.id]; if (m && m.topNav && (!m.topNavIf || m.topNavIf(S.user))) m.topNav.forEach(function (t) { nav.push(['mod:' + m.id, t.label, t.tab, t.tier !== undefined ? t.tier : (m.topNavIf ? 1 : 0)]); }); }); // 模組可以把分頁直接放在最上面的選單；t.tier 可指定 0/1/2，沒指定時有 topNavIf 的算 1
+  Object.keys(MODS).forEach(function (id) { var m = MODS[id]; if (m && m.parent && m.topNav && (S.modules || []).some(function (x) { return x.id === m.parent; }) && (!m.topNavIf || m.topNavIf(S.user))) m.topNav.forEach(function (t) { nav.push(['mod:' + m.id, t.label, t.tab, t.tier !== undefined ? t.tier : 1]); }); }); // 掛在別的功能底下、但放在最上面選單的分頁（父功能有開才顯示）
   if (isStaff()) nav.push(['people', '👥 人員', null, 1]);
   if (isAdmin()) nav.push(['admin', '⚙️ 系統管理', null, 2]);
   nav = nav.map(function (x, i) { return { x: x, i: i }; }).sort(function (a, b) { return (a.x[3] - b.x[3]) || (a.i - b.i); }).map(function (o) { return o.x; });

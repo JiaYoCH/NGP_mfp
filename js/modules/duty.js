@@ -563,13 +563,13 @@ function make(K) {
   }
   function doSignResult() { return A.refresh(); }
 
-  A.registerModule({
+  var MOD = {
     id: K.id,
     tabs: function (user) {
       st.me = user.Name;
       // 順序：老師都能用的在前，後台管理員才有的接在後面
       var t = [{ id: 'today', label: '✍️ 今日簽到' }, { id: 'roll', label: '🧒 點名接送' }, { id: 'sched', label: '📅 排班表' }, { id: 'stu', label: '👨‍🎓 學生連絡資訊' }, { id: 'records', label: '📊 簽到紀錄' }];
-      var uc = user.Can || []; if (uc.indexOf('shifts') >= 0) t.push({ id: 'shifts', label: '📝 排班管理' }); if (K.id === 'asc' && user.Role <= 1) t.push({ id: 'devices', label: '🖥 校內裝置' }); if (uc.indexOf('roster') >= 0) t.push({ id: 'stuadmin', label: '🗂 學生名冊' }, { id: 'rollset', label: '🧒 點名名單' });
+      var uc = user.Can || []; if (uc.indexOf('shifts') >= 0) t.push({ id: 'shifts', label: '📝 排班管理' }); if (uc.indexOf('roster') >= 0) t.push({ id: 'stuadmin', label: '🗂 學生名冊' }, { id: 'rollset', label: '🧒 點名名單' });
       return t;
     },
     load: async function (tab) {
@@ -860,7 +860,10 @@ function make(K) {
       },
       stuSave: async function (f) { A.closeModal(); await C('studentSave', formData(f)); st.stu = (await Q('students', { full: 1 })).students; A.renderView(); }
     }
-  });
+ };
+  A.registerModule(MOD);
+  // 「校內裝置」放在最上面的選單（最後面）；只有後台管理員以上看得到；跟課後班共用同一份資料與操作
+  if (K.id === 'asc') A.registerModule(Object.assign({}, MOD, { id: 'dev', parent: 'asc', topNav: [{ tab: 'devices', label: '🖥 校內裝置', tier: 3 }], topNavIf: function (u) { return !!u && u.Role <= 1; }, tabs: function (user) { st.me = user.Name; return [{ id: 'devices', label: '🖥 校內裝置' }]; }, render: function () { return me().Role <= 1 ? viewDevices() : emptyMsg('只有後台管理員可以管理校內裝置'); } }));
   function stuForm(r) {
     A.openModal('<h3>' + (r.StuID ? '編輯學生' : '新增學生') + '</h3><form data-submit="stuSave"><input type="hidden" name="StuID" value="' + esc(r.StuID || '') + '"><div class="grid2">' + A.classSelect('Class', r.Class || '', true) + field('學生姓名', 'Name', r.Name || '', { req: true, max: 50 }) + '</div><div class="grid2">' +
       field('父親姓名', 'Father', r.Father || '', { max: 50 }) + field('父親電話', 'FatherPhone', r.FatherPhone || '', { max: 30 }) + '</div><div class="grid2">' + field('母親姓名', 'Mother', r.Mother || '', { max: 50 }) + field('母親電話', 'MotherPhone', r.MotherPhone || '', { max: 30 }) + '</div>' +
