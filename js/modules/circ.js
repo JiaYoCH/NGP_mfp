@@ -48,9 +48,10 @@ function card(it, open) {
 }
 function list(items, empty, openAll) { return items.length ? items.map(function (x) { return card(x, openAll || (x.isRecipient && !x.myRead && x.Status === '進行中')); }).join('') : emptyMsg(empty); }
 function unitCard(u) {
-  return '<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1;font-size:calc(17px*var(--fs,1))">' + esc(u.Name) + '</b>' + (u.isClass ? chip('班級', '') : chip('自訂', 'st-預約')) + '<span class="meta">' + u.members.length + ' 人</span></div>' +
+  return '<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1;font-size:calc(17px*var(--fs,1))">' + esc(u.Name) + '</b>' + (u.mine ? chip('我的', 'st-預約') : u.isClass ? chip('基本', '') : chip('自訂', 'st-預約')) + '<span class="meta">' + u.members.length + ' 人</span></div>' +
     '<div class="meta" style="margin:6px 0 10px">' + (u.members.length ? esc(u.members.map(function (m) { return m.Name; }).join('、')) : '目前沒有成員') + '</div>' +
-    '<div class="row" style="gap:8px"><button class="btn ghost sm" data-act="unitEdit" data-n="' + esc(u.Name) + '">編輯額外成員</button>' + (u.isClass ? '' : '<button class="btn ghost sm" data-act="unitDel" data-n="' + esc(u.Name) + '">刪除單位</button>') + '</div></div>';
+    (u.mine ? '<div class="row" style="gap:8px"><button class="btn ghost sm" data-act="myEdit" data-g="' + esc(u.GroupID) + '">編輯群組</button><button class="btn ghost sm" data-act="myDel" data-g="' + esc(u.GroupID) + '">刪除群組</button></div>'
+      : (A.S.user.Role <= 1 ? '<div class="row" style="gap:8px"><button class="btn ghost sm" data-act="unitEdit" data-n="' + esc(u.Name) + '">編輯額外成員</button>' + (u.isClass ? '' : '<button class="btn ghost sm" data-act="unitDel" data-n="' + esc(u.Name) + '">刪除單位</button>') + '</div>' : '')) + '</div>';
 }
 function peopleChecks(people, picked) {
   return '<div class="scroll" style="max-height:260px;border:1px solid #e3e3e3;border-radius:10px;padding:8px 12px;margin-bottom:10px">' + people.map(function (p) {
@@ -80,7 +81,7 @@ A.registerModule({
   tabs: function (user) {
     var t = [{ id: 'todo', label: '📥 待我閱讀' }, { id: 'mine', label: '📤 我發起的' }, { id: 'new', label: '✍️ 發起傳閱' }];
     if (user.Role === 0) t.push({ id: 'all', label: '🗂 全部傳閱' });
-    if (user.Role <= 1) t.push({ id: 'units', label: '🏫 傳閱單位' });
+    t.push({ id: 'units', label: '🏫 傳閱群組' });
     return t;
   },
   load: async function (tab) {
@@ -110,7 +111,10 @@ A.registerModule({
     }
     if (tab === 'units') {
       if (!st.units) return emptyMsg('載入中…');
-      return '<div class="toolbar"><button class="btn" data-act="unitNew">＋ 新增單位（例如辦公室、行政）</button></div><div class="muted" style="margin-bottom:10px">各班的成員依「人員」資料的班級自動帶入；可再手動加入額外成員（例如支援課後班的老師）。</div>' + st.units.units.map(unitCard).join('');
+      var staff = A.S.user.Role <= 1, sh = st.units.units.filter(function (u) { return !u.mine; }), mi = st.units.units.filter(function (u) { return u.mine; });
+      return '<div class="toolbar"><button class="btn" data-act="myNew">＋ 新增我的群組</button>' + (staff ? '<button class="btn ghost" data-act="unitNew">＋ 新增共用單位</button>' : '') + '</div>' +
+        '<div class="sectitle">我的群組（只有我看得到）</div>' + (mi.length ? mi.map(unitCard).join('') : '<div class="muted" style="margin-bottom:10px">還沒有自己的群組。按上面的「＋ 新增我的群組」，自己命名、自己挑成員，發起傳閱時就能選。</div>') +
+        '<div class="sectitle">全校共用的基本群組</div><div class="muted" style="margin-bottom:10px">各班和辦公室的成員依「人員」資料的班級自動帶入，「學助」依職稱自動帶入' + (staff ? '；可再手動加入額外成員。' : '。成員調整請洽後台管理員。') + '</div>' + sh.map(unitCard).join('');
     }
     var d = st.d; if (!d) return emptyMsg('載入中…');
     if (tab === 'mine') return list(d.items.filter(function (x) { return x.isInitiator; }), '您還沒有發起過傳閱');
@@ -133,6 +137,16 @@ A.registerModule({
       A.openModal('<h3>編輯「' + esc(u.Name) + '」</h3><form data-submit="unitSave"><input type="hidden" name="Name" value="' + esc(u.Name) + '">' + (u.isClass ? '<div class="meta" style="margin-bottom:6px">本班老師會自動算入；這裡只勾選「額外」要加入的人。</div>' : '<div class="meta" style="margin-bottom:6px">成員：</div>') + peopleChecks(st.units.people, u.ExtraIDs) +
         '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">儲存</button></div></form>');
     },
+    myNew: function () {
+      A.openModal('<h3>新增我的群組</h3><form data-submit="myGroupSave">' + field('群組名稱', 'Name', '', { req: true, max: 30, ph: '例如：讀書會、接送小組' }) + '<div class="meta" style="margin-bottom:6px">成員：</div>' + peopleChecks(st.units.people, []) +
+        '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">建立</button></div></form>');
+    },
+    myEdit: function (el) {
+      var u = st.units.units.filter(function (x) { return x.GroupID === el.dataset.g; })[0]; if (!u) return;
+      A.openModal('<h3>編輯我的群組</h3><form data-submit="myGroupSave"><input type="hidden" name="GroupID" value="' + esc(u.GroupID) + '">' + field('群組名稱', 'Name', u.Name, { req: true, max: 30 }) + '<div class="meta" style="margin-bottom:6px">成員：</div>' + peopleChecks(st.units.people, u.ExtraIDs) +
+        '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">儲存</button></div></form>');
+    },
+    myDel: async function (el) { if (!await ask('確定刪除這個群組嗎？已發出的傳閱不受影響。', '刪除')) return; await C('myGroupDelete', { GroupID: el.dataset.g }); st.units = await A.api('circ.units'); A.renderView(); },
     unitDel: async function (el) { if (!await ask('確定刪除單位「' + el.dataset.n + '」嗎？已發出的傳閱不受影響。', '刪除')) return; await C('unitDelete', { Name: el.dataset.n }); st.units = await A.api('circ.units'); A.renderView(); }
   },
   submits: {
@@ -145,6 +159,7 @@ A.registerModule({
       A.go('mod:circ', 'mine');
     },
     readSave: async function (f) { var d = formData(f); await C('read', { id: d.id, opinion: d.opinion }); A.refresh(); },
+    myGroupSave: async function (f) { var d = formData(f); A.closeModal(); await C('myGroupSave', { GroupID: d.GroupID || '', Name: d.Name, MemberIDs: checked(f, 'mem') }); st.units = await A.api('circ.units'); A.renderView(); },
     unitSave: async function (f) { var d = formData(f); A.closeModal(); await C('unitSave', { Name: d.Name, create: !!d.create, MemberIDs: checked(f, 'mem') }); st.units = await A.api('circ.units'); A.renderView(); }
   }
 });
