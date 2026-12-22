@@ -376,7 +376,7 @@ A.registerModule({
   load: async function (tab) { // 需要的資料同時向後台要，不要一個等一個（每次請求都要等後台啟動，排隊會變很慢）
     var jobs = [], r = {};
     if (A.isStaff() && (STAFF_TABS.indexOf(tab) >= 0 || !st.sd)) { pvCache = {}; jobs.push(Q('staffData').then(function (d) { r.sd = d; })); }
-    if (tab === 'books') jobs.push(Q('books').then(function (d) { r.books = d.books; }));
+    if (tab === 'books') { if (A.isStaff()) { if (!jobs.length) jobs.push(Q('staffData').then(function (d) { r.sd = d; r.books = d.books; })); else jobs[0] = Q('staffData').then(function (d) { r.sd = d; r.books = d.books; }); } else jobs.push(Q('books').then(function (d) { r.books = d.books; })); } // 管理員的 staffData 已經含全部書籍，一次就夠，不必再要一份
     else if (tab === 'mine') { jobs.push(Q('mine').then(function (d) { r.mine = d; })); jobs.push(Q('events').then(function (d) { r.ev = d.events; })); }
     else if (tab === 'hist') jobs.push(Q('history').then(function (d) { r.hist = d.rows; }));
     else if (tab === 'stock') jobs.push(Q('stockLog', { kind: st.slk, q: st.slq }).then(function (d) { r.stockLog = d; }));

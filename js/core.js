@@ -295,7 +295,7 @@ async function enter(data) {
 function prefetchAll() {
   if (!S.token || !S.user) return;
   var list = [], ids = (S.modules || []).map(function (m) { return m.id; });
-  if (ids.indexOf('library') >= 0) { list.push(['library.books']); list.push(['library.mine']); list.push(['library.events']); if (S.user.Role <= 1) list.push(['library.staffData']); }
+  if (ids.indexOf('library') >= 0) { if (S.user.Role <= 1) list.push(['library.staffData']); else list.push(['library.books']); list.push(['library.mine']); list.push(['library.events']); }
   ['asc', 'vac'].forEach(function (k) { if (ids.indexOf(k) >= 0) list.push([k + '.overview']); });
   if (ids.indexOf('notice') >= 0) list.push(['notice.list', { limit: 100 }]);
   if (ids.indexOf('circ') >= 0) list.push(['circ.list']);
