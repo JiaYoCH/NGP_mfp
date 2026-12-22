@@ -5,10 +5,11 @@
 (function () {
 'use strict';
 var A = window.App, esc = A.esc, field = A.field, emptyMsg = A.emptyMsg, formData = A.formData, toast = A.toast;
-var st = { rows: [], people: [], titles: [], q: '' };
+var st = { rows: [], people: [], titles: [], q: '', hq: '', hf: '', ht: '', matched: 0, filtered: false };
 function C(a, p) { return A.call('bc.' + a, p || {}); }
 function can(u) { return !!(u && u.Role === 0); }
-async function reload() { var d = await A.api('bc.list'); st.rows = d.rows || []; st.people = d.people || []; st.titles = d.titles || []; }
+async function reload() { var d = await A.api('bc.list', { q: st.hq, from: st.hf, to: st.ht }); st.rows = d.rows || []; st.people = d.people || []; st.titles = d.titles || []; st.matched = d.matched || 0; st.filtered = !!d.filtered; }
+function redrawHist() { var el = document.getElementById('bcHist'); if (el) el.outerHTML = histCard(); else A.renderView(); } // 只重畫紀錄，不動上面正在填的發送表單
 function peopleBox() {
   var q = st.q.trim();
   return st.people.map(function (p) {
@@ -38,8 +39,13 @@ function histCard() {
       '<div class="muted">' + esc(r.At) + '　對象：' + esc(r.Target) + '</div>' +
       '<div style="white-space:pre-wrap;margin:6px 0">' + esc(r.Body) + '</div>' +
       '<div>已讀 <b>' + r.read + '</b> / ' + r.total + ' 人' + (left ? '　<span class="muted">還沒按「我知道了」：' + esc(r.unread.join('、')) + '</span>' : '　✅ 全部都讀了') + '</div></div>';
-  }).join('') : emptyMsg('還沒有發送過廣播');
-  return '<div class="card"><h3>已發送的廣播</h3>' + h + '</div>';
+  }).join('') : emptyMsg(st.filtered ? '沒有符合條件的廣播' : '還沒有發送過廣播');
+  var bar = '<form class="row" data-submit="bcFind" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
+    '<input type="search" name="q" placeholder="搜尋標題、內容或對象" value="' + esc(st.hq) + '" style="flex:1 1 180px">' +
+    '<label class="muted">從 <input type="date" name="from" value="' + esc(st.hf) + '"></label><label class="muted">到 <input type="date" name="to" value="' + esc(st.ht) + '"></label>' +
+    '<button class="btn sm" type="submit">🔍 查詢</button>' + (st.filtered ? '<button class="btn ghost sm" type="button" data-act="bcClear">清除條件</button>' : '') + '</form>';
+  var info = st.filtered ? '<div class="muted" style="margin-bottom:6px">符合 ' + st.matched + ' 則' + (st.matched > st.rows.length ? '，只顯示最新 ' + st.rows.length + ' 則，請縮小條件' : '') + '</div>' : (st.matched > st.rows.length ? '<div class="muted" style="margin-bottom:6px">共 ' + st.matched + ' 則，只顯示最近 ' + st.rows.length + ' 則；更早的請用上面的搜尋或日期</div>' : '');
+  return '<div class="card" id="bcHist"><h3>已發送的廣播</h3>' + bar + info + h + '</div>';
 }
 A.registerModule({
   id: 'bc',
@@ -50,12 +56,18 @@ A.registerModule({
   load: async function () { if (!can(A.S.user)) return; await reload(); },
   render: function () { return can(A.S.user) ? composeCard() + histCard() : emptyMsg('只有創建者可以發送廣播。'); },
   actions: {
+    bcClear: async function () { st.hq = ''; st.hf = ''; st.ht = ''; await reload(); redrawHist(); },
     bcDel: async function (el) {
       if (!await A.ask('確定要刪除這則廣播嗎？還沒讀的人就不會再看到。', '刪除')) return;
       await C('remove', { id: el.dataset.id }); toast('已刪除'); await reload(); A.renderView();
     }
   },
   submits: {
+    bcFind: async function (f) {
+      var fd = new FormData(f); st.hq = String(fd.get('q') || '').trim(); st.hf = String(fd.get('from') || ''); st.ht = String(fd.get('to') || '');
+      if (st.hf && st.ht && st.hf > st.ht) { toast('開始日期不能晚於結束日期'); return; }
+      await reload(); redrawHist();
+    },
     bcSend: async function (f) {
       var fd = new FormData(f), all = fd.get('all') === '1', ids = fd.getAll('u'), ts = fd.getAll('t');
       var title = String(fd.get('title') || '').trim(), body = String(fd.get('body') || '').trim();
