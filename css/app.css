@@ -20,8 +20,7 @@ header.top .wrap{display:flex;align-items:center;justify-content:space-between;g
 .who{display:flex;align-items:center;gap:8px;font-size:calc(14px*var(--fs,1));color:var(--muted);flex:none}
 .who b{color:var(--ink)}
 nav.tabs{background:#fff;border-bottom:1px solid var(--line)}
-nav.tabs .wrap{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-top:10px;padding-bottom:10px;align-items:center}
-nav.tabs .wrap::-webkit-scrollbar{display:none}
+nav.tabs .wrap{display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;padding-bottom:10px;align-items:center}
 nav.tabs .sep{flex:none;font-size:calc(13px*var(--fs,1));font-weight:700;color:var(--lav);background:var(--lav-soft);padding:4px 10px;border-radius:99px;margin-left:8px;white-space:nowrap}
 .tab{flex:none;border:1.5px solid transparent;background:#f3f8f7;padding:9px 16px;font-size:calc(16px*var(--fs,1));color:var(--ink);border-radius:99px;cursor:pointer;white-space:nowrap;min-height:46px;font-weight:600}
 .tab:hover{background:var(--brand-soft)}
