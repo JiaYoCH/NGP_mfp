@@ -80,7 +80,7 @@ A.registerModule({
   id: 'circ',
   tabs: function (user) {
     var t = [{ id: 'todo', label: '📥 待我閱讀' }, { id: 'mine', label: '📤 我發起的' }, { id: 'new', label: '✍️ 發起傳閱' }];
-    if (user.Role === 0) t.push({ id: 'all', label: '🗂 全部傳閱' });
+    if (user.Role === 0) t.push({ id: 'all', label: '🗂 全部傳閱', adm: '創' });
     t.push({ id: 'units', label: '🏫 傳閱群組' });
     return t;
   },

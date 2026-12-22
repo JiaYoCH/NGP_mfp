@@ -25,7 +25,7 @@ function printHtml(items, d) {
 
 A.registerModule({
   id: 'backup',
-  tabs: function () { return [{ id: 'main', label: '🗄️ 備份紀錄' }, { id: 'clean', label: '🧹 備份並清空' }, { id: 'circ', label: '📨 傳閱紀錄' }, { id: 'notice', label: '📣 清理公告' }]; },
+  tabs: function () { return [{ id: 'main', label: '🗄️ 備份紀錄', adm: '創' }, { id: 'clean', label: '🧹 備份並清空', adm: '創' }, { id: 'circ', label: '📨 傳閱紀錄', adm: '創' }, { id: 'notice', label: '📣 清理公告', adm: '創' }]; },
   load: async function (tab) {
     if (tab === 'main' || tab === 'clean') st.d = await A.api('backup.status');
     if (tab === 'circ') st.circ = await A.api('backup.circPreview');

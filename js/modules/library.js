@@ -369,8 +369,8 @@ A.registerModule({
   id: 'library',
   tabs: function (user) {
     var t = [{ id: 'books', label: '📖 找書' }, { id: 'mine', label: '🧸 我的借閱／歷史' }];
-    if (user.Role <= 1) t = t.concat([{ id: 'desk', label: '🔄 借還櫃台' }, { id: 'loans', label: '📚 借閱中' }, { id: 'resv', label: '🔖 預約' }, { id: 'renew', label: '✏️ 續借審核' }, { id: 'bookmgr', label: '🗂️ 書籍管理' }, { id: 'hist', label: '🕘 歷史' }]);
-    if (user.Role <= 1) t = t.concat([{ id: 'import', label: '📥 入庫' }, { id: 'stock', label: '📦 出庫與紀錄' }]);
+    if (user.Role <= 1) t = t.concat([{ id: 'desk', label: '🔄 借還櫃台', adm: '主' }, { id: 'loans', label: '📚 借閱中', adm: '主' }, { id: 'resv', label: '🔖 預約', adm: '主' }, { id: 'renew', label: '✏️ 續借審核', adm: '主' }, { id: 'bookmgr', label: '🗂️ 書籍管理', adm: '主' }, { id: 'hist', label: '🕘 歷史', adm: '主' }]);
+    if (user.Role <= 1) t = t.concat([{ id: 'import', label: '📥 入庫', adm: '主' }, { id: 'stock', label: '📦 出庫與紀錄', adm: '主' }]);
     return t;
   },
   load: async function (tab) { // 需要的資料同時向後台要，不要一個等一個（每次請求都要等後台啟動，排隊會變很慢）

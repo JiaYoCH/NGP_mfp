@@ -63,7 +63,7 @@ A.registerModule({
   id: 'notice',
   tabs: function (user) {
     var t = [{ id: 'list', label: '📋 公告' }, { id: 'new', label: '✍️ 發布公告' }];
-    if (user.Role <= 1) t.push({ id: 'review', label: '📌 置頂審核' });
+    if (user.Role <= 1) t.push({ id: 'review', label: '📌 置頂審核', adm: '主' });
     return t;
   },
   load: async function (tab) { if (tab !== 'new') await reload(); },
