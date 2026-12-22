@@ -224,7 +224,7 @@ function viewRenew() {
   var rs = st.sd.renewals; if (!rs.length) return emptyMsg('沒有待審核的續借申請');
   return rs.map(function (r) {
     return '<div class="card"><div class="loanrow"><div class="grow"><b>' + esc(r.Title) + '</b><div class="meta">' + esc(r.Borrower) + ' · 目前應還 ' + esc(r.DueDate) + ' · 申請於 ' + esc(r.RequestedAt) + '</div>' + (r.Blocked ? '<div class="note warn" style="margin-top:8px">' + esc(r.Blocked) + '，無法核准</div>' : '') + '</div>' +
-      '<div class="row"><button class="btn sm" data-act="approve" data-id="' + esc(r.ReqID) + '"' + (r.Blocked ? ' disabled' : '') + '>核准</button><button class="btn ghost sm" data-act="reject" data-id="' + esc(r.ReqID) + '">駁回</button></div></div></div>';
+      '<div class="row">' + (st.sd.canAdjustRenew && !r.Blocked ? '<select id="ru' + esc(r.ReqID) + '" title="續借天數（從核准當天起算）">' + [1, 2, 3].map(function (k) { return '<option value="' + k + '">' + (k * st.sd.renewUnitDays) + ' 天' + (k === 1 ? '（預設）' : '') + '</option>'; }).join('') + '</select>' : '') + '<button class="btn sm" data-act="approve" data-id="' + esc(r.ReqID) + '"' + (r.Blocked ? ' disabled' : '') + '>核准</button><button class="btn ghost sm" data-act="reject" data-id="' + esc(r.ReqID) + '">駁回</button></div></div></div>';
   }).join('');
 }
 function viewHist() {
@@ -421,7 +421,7 @@ A.registerModule({
       var r = await Q('returnBatch', { userId: u.UserID, bookIds: ids });
       st.ret.picked = {}; showResults('歸還', r); st.sd = await Q('staffData'); A.renderView();
     },
-    approve: async function (el) { await L('decideRenewal', { reqId: el.dataset.id, approve: true }); A.refresh(); },
+    approve: async function (el) { var us = $('#ru' + el.dataset.id); await L('decideRenewal', { reqId: el.dataset.id, approve: true, units: us ? Number(us.value) : 1 }); A.refresh(); },
     reject: async function (el) { await L('decideRenewal', { reqId: el.dataset.id, approve: false }); A.refresh(); },
     inMode: function (el) { st.inMode = el.dataset.m; A.renderView(); },
     newBook: function () { st.inMode = 'single'; A.go('mod:library', 'import'); },
