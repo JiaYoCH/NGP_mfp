@@ -203,3 +203,5 @@ nav.tabs.sub .admname{font-size:calc(14px*var(--fs,1));color:var(--lav);backgrou
 nav.tabs.sub .tab.adm{background:#faf8ff;border-color:#e4dcf5}
 nav.tabs.sub .tab.adm.on{background:var(--brand);border-color:var(--brand)}
 nav.tabs.sub .tab .atag{margin-left:4px;font-size:.85em;opacity:.75}
+.pdrag{flex:none;align-self:center;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;font-size:calc(22px*var(--fs,1));color:var(--muted);padding:6px 10px 6px 2px;line-height:1}
+.card.dragging{box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:.92;position:relative;z-index:5}

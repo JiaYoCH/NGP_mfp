@@ -320,15 +320,16 @@ function viewProfile() {
 
 // ───────── 人員（後台管理員以上） ─────────
 function viewPeople() {
+  var canDrag = isAdmin() && !S.pq && !S.peopleF && !S.peoplePerm; // 只有創建者、而且沒有搜尋／篩選時才能拖動（要排的是完整名單）
   var sensKeys = PERM_DEFS.filter(function (d) { return d[2]; }).map(function (d) { return d[0]; }), permName = function (k) { var r = ''; PERM_DEFS.forEach(function (d) { if (d[0] === k) r = d[1].split('：')[0]; }); return r; };
   var hasSens = function (u) { return u.Role !== 0 && (u.Perms || []).some(function (k) { return sensKeys.indexOf(k) >= 0; }); };
   var rows = S.users.filter(function (u) { return (!S.peoplePerm || (S.peoplePerm === 'sens' ? hasSens(u) : (u.Role !== 0 && (u.Perms || []).indexOf(S.peoplePerm) >= 0))) && (!S.peopleF || String(u.Role) === S.peopleF) && (!S.pq || [u.Name, u.Class, u.Email, u.LoginName].join(' ').toLowerCase().indexOf(S.pq.toLowerCase()) >= 0); });
   var permSel = canGrantU() ? '<select id="pp" title="只列出被勾選了這些權限的人（創建者本來就有全部權限，不列入）"><option value="">全部權限</option><option value="sens"' + (S.peoplePerm === 'sens' ? ' selected' : '') + '>持有敏感權限的人</option>' + PERM_DEFS.filter(function (d) { return d[2]; }).map(function (d) { return '<option value="' + d[0] + '"' + (S.peoplePerm === d[0] ? ' selected' : '') + '>' + esc(permName(d[0])) + '</option>'; }).join('') + '</select>' : '';
   return '<div class="toolbar" style="grid-template-columns:' + (permSel ? '2fr 1fr 1fr auto' : '2fr 1fr auto') + '"><input id="pq" type="search" placeholder="搜尋姓名、班級、信箱" value="' + esc(S.pq) + '"><select id="pf"><option value="">全部身分</option>' + [0, 1, 2, 9].map(function (r) { return '<option value="' + r + '"' + (S.peopleF === String(r) ? ' selected' : '') + '>' + ROLE[r] + '</option>'; }).join('') + '</select>' + permSel + '<button class="btn" data-act="newUser">＋ 新增</button></div>' +
-    '<div class="muted" style="margin:0 2px 10px">共 ' + rows.length + ' 人<span class="pres on" style="margin-left:10px"><i></i>線上 ' + rows.filter(function (u) { return u.Online; }).length + ' 人</span></div>' + (rows.length ? rows.map(function (u) {
+    '<div class="muted" style="margin:0 2px 10px">共 ' + rows.length + ' 人<span class="pres on" style="margin-left:10px"><i></i>線上 ' + rows.filter(function (u) { return u.Online; }).length + ' 人</span>' + (isAdmin() ? (canDrag ? '<span style="margin-left:10px">⠿ 按住卡片左邊的圖示，上下拖動可以調整順序</span>' : '<span style="margin-left:10px">（清除搜尋與篩選後，才能拖動調整順序）</span>') : '') + '</div>' + (rows.length ? rows.map(function (u) {
       var st = !u.Active ? '<span class="chip st-other">已停用</span>' : u.Paused ? '<span class="chip st-逾期">⏸ 暫停借書</span>' : (u.Role !== 9 && !u.HasPassword ? '<span class="chip st-預約中">' + (u.CodePending ? '待啟用' : '啟用碼過期') + '</span>' : '');
       var meta = [u.Class && '<span>' + esc(u.Class) + '</span>', u.Email && '<span>' + esc(u.Email) + '</span>', u.Phone && '<span>' + esc(u.Phone) + '</span>'].filter(Boolean).join('');
-      return '<div class="card"><div class="loanrow"><div class="grow"><div style="font-weight:700;font-size:calc(18px*var(--fs,1))">' + esc(u.Name) + (u.Role !== 9 ? '<span class="pres ' + (u.Online ? 'on' : 'off') + '"><i></i>' + (u.Online ? '線上' : '離線') + '</span>' : '') + '</div>' +
+      return '<div class="card" data-uid="' + esc(u.UserID) + '"><div class="loanrow">' + (canDrag ? '<span class="pdrag" title="按住這裡上下拖動，調整順序">⠿</span>' : '') + '<div class="grow"><div style="font-weight:700;font-size:calc(18px*var(--fs,1))">' + esc(u.Name) + (u.Role !== 9 ? '<span class="pres ' + (u.Online ? 'on' : 'off') + '"><i></i>' + (u.Online ? '線上' : '離線') + '</span>' : '') + '</div>' +
         '<div class="meta"><span>' + esc(ROLE[u.Role]) + '</span>' + (u.Title ? '<span>職稱 ' + esc(u.Title) + '</span>' : '') + (u.Nick ? '<span>暱稱 ' + esc(u.Nick) + '</span>' : '') + (u.LoginName ? '<span>帳號 ' + esc(u.LoginName) + '</span>' : '') + (canGrantU() && hasSens(u) ? '<span style="color:#b9770e;font-weight:700">🔑 ' + (u.Perms || []).filter(function (k) { return sensKeys.indexOf(k) >= 0; }).map(permName).join('、') + '</span>' : '') + (u.Note ? '<span>' + esc(u.Note) + '</span>' : '') + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + '</div>' + st + '</div>' +
         '<div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="editUser" data-id="' + esc(u.UserID) + '">編輯</button>' +
         (isStaff() && (isAdmin() || u.Role >= 2) && u.Role !== 9 ? '<button class="btn ghost sm" data-act="resetCode" data-id="' + esc(u.UserID) + '">' + (u.HasPassword ? '重設密碼' : '重發啟用碼') + '</button>' : '') + (isAdmin() && u.Role !== 0 && u.UserID !== S.user.UserID ? '<button class="btn ghost sm" style="color:#b3261e" data-act="delUser" data-id="' + esc(u.UserID) + '">🗑 刪除帳號</button>' : '') + '</div></div>';
@@ -541,6 +542,29 @@ function bcShow() {
 }
 setInterval(function () { bcFetch('poll'); }, 60000); setInterval(bcShow, 3000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) bcFetch('show'); });
+// ───────── 「人員」頁：按住 ⠿ 上下拖動調整順序（滑鼠、手指都可以；只有創建者） ─────────
+var _pd = null;
+document.addEventListener('pointerdown', function (e) {
+  var h = e.target.closest && e.target.closest('.pdrag'); if (!h || !isAdmin()) return;
+  var card = h.closest('.card[data-uid]'); if (!card) return; e.preventDefault();
+  _pd = { card: card, before: peopleIds() }; card.classList.add('dragging'); try { h.setPointerCapture(e.pointerId); } catch (x) { }
+});
+function peopleIds() { return [].slice.call(document.querySelectorAll('#view .card[data-uid]')).map(function (c) { return c.dataset.uid; }); }
+document.addEventListener('pointermove', function (e) {
+  if (!_pd) return; var y = e.clientY, vh = window.innerHeight; if (y < 70) window.scrollBy(0, -14); else if (y > vh - 70) window.scrollBy(0, 14);
+  var cards = [].slice.call(document.querySelectorAll('#view .card[data-uid]')).filter(function (c) { return c !== _pd.card; }), next = null;
+  for (var i = 0; i < cards.length; i++) { var r = cards[i].getBoundingClientRect(); if (y < r.top + r.height / 2) { next = cards[i]; break; } }
+  if (next) { if (_pd.card.nextElementSibling !== next) next.parentNode.insertBefore(_pd.card, next); }
+  else if (cards.length) { var last = cards[cards.length - 1]; if (last.nextElementSibling !== _pd.card) last.parentNode.insertBefore(_pd.card, last.nextSibling); }
+});
+function endDrag() {
+  if (!_pd) return; var d = _pd; _pd = null; d.card.classList.remove('dragging');
+  var ids = peopleIds(); if (JSON.stringify(ids) === JSON.stringify(d.before)) return;
+  call('saveUserOrder', { ids: ids }).then(function () {
+    var pos = {}; ids.forEach(function (id, i) { pos[id] = i; }); S.users.sort(function (a, b) { return (pos.hasOwnProperty(a.UserID) ? pos[a.UserID] : 1e5) - (pos.hasOwnProperty(b.UserID) ? pos[b.UserID] : 1e5); }); toast('順序已儲存');
+  }).catch(function (err) { toast((err && err.message) || '儲存失敗', 'err'); loadCurrent(); });
+}
+document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
 document.addEventListener('click', function (e) { var m = $('#acctMenu'); if (m && !m.hidden && !e.target.closest('.acct')) m.hidden = true; });
 var _lastMark = 0; ['click', 'keydown', 'touchstart', 'scroll', 'mousemove'].forEach(function (ev) { document.addEventListener(ev, function () { var n = Date.now(); if (n - _lastMark > 5000) { _lastMark = n; idleMark(); } }, { passive: true, capture: true }); });
 setInterval(idleCheck, 30000); document.addEventListener('visibilitychange', function () { if (!document.hidden) idleCheck(); });
