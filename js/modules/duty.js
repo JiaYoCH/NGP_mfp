@@ -574,7 +574,7 @@ function make(K) {
       st.me = user.Name;
       // 順序：老師都能用的在前，後台管理員才有的接在後面
       var t = [{ id: 'today', label: '✍️ 今日簽到' }, { id: 'roll', label: '🧒 點名接送' }, { id: 'sched', label: '📅 排班表' }, { id: 'stu', label: '👨‍🎓 學生連絡資訊' }, { id: 'records', label: '📊 簽到紀錄' }];
-      var uc = user.Can || []; if (uc.indexOf('shifts') >= 0) t.push({ id: 'shifts', label: '📝 排班管理', adm: '主' }); if (uc.indexOf('roster') >= 0) t.push({ id: 'stuadmin', label: '🗂 學生名冊', adm: '主' }, { id: 'rollset', label: '🧒 點名名單', adm: '主' });
+      var uc = user.Can || [], who = user.Role <= 1 ? '主' : '賦'; // 後台管理員本來就能用＝(主)；一般老師是被特別開放的＝(賦) if (uc.indexOf('shifts') >= 0) t.push({ id: 'shifts', label: '📝 排班管理', adm: who }); if (uc.indexOf('roster') >= 0) t.push({ id: 'stuadmin', label: '🗂 學生名冊', adm: who }, { id: 'rollset', label: '🧒 點名名單', adm: who });
       return t;
     },
     load: async function (tab) {
