@@ -223,3 +223,4 @@ nav.tabs.sub .tab .atag{margin-left:4px;font-size:.85em;opacity:.75}
 }
 .modal:has(.wmodal){max-width:860px}
 .bindtbl td,.bindtbl th{white-space:nowrap}.bindtbl td:last-child{white-space:normal}
+.rolltbl tr.rl-sep.rl-todo td{background:#fff4dc;border-top-color:#f0b84a}

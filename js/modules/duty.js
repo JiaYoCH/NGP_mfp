@@ -264,19 +264,24 @@ function make(K) {
       (cls.length > 1 ? '<select id="rollcls" style="width:auto;min-height:40px"><option value="">全部班級</option>' + cls.map(function (c) { return '<option' + (c === st.rollCls ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : '') + '</div>';
     if (!rows.length) { box.innerHTML = emptyMsg(d.isStaff ? '點名名單還沒有學生，請到「🧒 點名名單」勾選參加的學生' : '點名名單還沒有學生，請洽後台管理員'); return; }
     var opt = function (list, v, ph) { return '<option value="">' + ph + '</option>' + list.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); };
-    var by = {}, order = []; show.forEach(function (r) { if (!by[r.Class]) { by[r.Class] = []; order.push(r.Class); } by[r.Class].push(r); });
     var cnt = stTxt;
+    // 排序：① 已到校但接送人還沒選 → ② 出席狀況還沒填 → ③ 其他（已完成、請假）；每一段裡面照班級清單的順序（server 給的順序）排
+    var rank = {}, ri = 0; rows.forEach(function (r) { if (rank[r.Class] === undefined) rank[r.Class] = ri++; });
+    var grp = function (r) { if (!r.Status) return 1; if (ABS.indexOf(r.Status) >= 0) return 2; return (!r.PickBy || (r.PickBy === '其他' && !r.PickOther)) ? 0 : 2; };
+    var G = [[], [], []]; show.forEach(function (r) { G[grp(r)].push(r); });
+    G.forEach(function (L) { L.sort(function (a, b) { return (rank[a.Class] - rank[b.Class]) || (rows.indexOf(a) - rows.indexOf(b)); }); });
+    var GT = ['① 未接送：已到校，接送人還沒選', '② 還沒填出席狀況', '③ 已完成（含請假）'];
     // 全部學生合成一張表；裡面依班級（照「班級清單」的順序）分段，每段上面有一條分隔線與班級名稱、人數
-    var sepRow = function (c, L) { return '<tr class="rl-sep"><td colspan="6"><b>' + esc(c) + '</b><span class="muted">　' + L.length + ' 位　' + cnt(L) + '</span></td></tr>'; };
+    var sepRow = function (i, L) { return '<tr class="rl-sep' + (i < 2 ? ' rl-todo' : '') + '"><td colspan="6"><b>' + GT[i] + '</b><span class="muted">　' + L.length + ' 位</span></td></tr>'; };
     var rowHtml = function (r) {
       var k = esc(r.Key), off = ABS.indexOf(r.Status) >= 0, dis = !can || r._busy ? ' disabled' : '', ddis = dis || off ? ' disabled' : '';
-      return '<tr' + (r.Late === '是' ? ' class="rl-late-row"' : '') + '><td data-l="教室">' + esc(r.Room || '—') + '</td><td data-l="姓名"><b>' + esc(r.Name) + '</b></td>' +
+      return '<tr' + (r.Late === '是' ? ' class="rl-late-row"' : '') + '><td data-l="教室">' + esc(r.Room || '—') + '</td><td data-l="姓名"><b>' + esc(r.Name) + '</b> <span class="muted">' + esc(r.Class) + '</span></td>' +
         '<td data-l="出席狀況"><select class="rl-st" data-k="' + k + '"' + dis + '>' + opt(r.Status === '其他' ? d.status.concat(['其他']) : d.status, r.Status, '（請選擇）') + '</select></td>' +
         '<td data-l="超時接送"><select class="rl-late" data-k="' + k + '"' + ddis + '>' + ['否', '是'].map(function (x) { return '<option' + (x === r.Late ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></td>' +
         '<td data-l="接送人"><select class="rl-by" data-k="' + k + '"' + ddis + '>' + opt(d.picks, r.PickBy, '（請選擇）') + '</select>' + (r.PickBy === '其他' ? '<input class="rl-oth' + (r.PickOther ? '' : ' need') + '" data-k="' + k + '" value="' + esc(r.PickOther) + '" maxlength="20" placeholder="是誰？（必填）"' + ddis + '>' : '') + '</td>' +
         '<td data-l="註記">' + (r.Temp ? chip('臨托 ' + r.Hours + 'h', 'st-預約中') + ' ' : '') + rollNote(r) + (r.Temp && can ? ' <button class="btn ghost sm" data-act="tempDel" data-k="' + k + '">移除</button>' : '') + '</td></tr>';
     };
-    box.innerHTML = '<div class="card scroll" style="margin-bottom:12px"><table class="tbl rolltbl"><tr><th>教室</th><th>姓名</th><th>出席狀況</th><th>超時接送</th><th>接送人</th><th>註記</th></tr>' + order.map(function (c) { return sepRow(c, by[c]) + by[c].map(rowHtml).join(''); }).join('') + '</table></div>';
+    box.innerHTML = '<div class="card scroll" style="margin-bottom:12px"><table class="tbl rolltbl"><tr><th>教室</th><th>姓名</th><th>出席狀況</th><th>超時接送</th><th>接送人</th><th>註記</th></tr>' + G.map(function (L, i) { return L.length ? sepRow(i, L) + L.map(rowHtml).join('') : ''; }).join('') + '</table></div>';
   }
   async function rollSave(key, patch) {
     var row = (st.roll ? st.roll.rows : []).filter(function (r) { return r.Key === key; })[0]; if (!row || row._busy) return;
