@@ -221,3 +221,5 @@ nav.tabs.sub .tab .atag{margin-left:4px;font-size:.85em;opacity:.75}
   .modcard .nm{flex:1;font-size:calc(18px*var(--fs,1))}
   .modcard .ds{flex:1 1 100%;font-size:calc(13.5px*var(--fs,1));margin-left:58px;margin-top:-4px}
 }
+.modal:has(.wmodal){max-width:860px}
+.bindtbl td,.bindtbl th{white-space:nowrap}.bindtbl td:last-child{white-space:normal}
