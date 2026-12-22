@@ -11,6 +11,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:calc(17px*var(--fs,1))/
 button,input,select,textarea{font:inherit;color:inherit}
 h1,h2,h3{margin:0;line-height:1.35}
 .wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+@media (min-width:1400px){:root{--fs:1.1}.wrap{max-width:1480px}}
+@media (min-width:1800px){:root{--fs:1.2}.wrap{max-width:1680px}}
 header.top{background:#fff;position:sticky;top:0;z-index:20;box-shadow:0 1px 0 var(--line)}
 header.top::before{content:"";display:block;height:5px;background:linear-gradient(90deg,#7cc9c0,#8fc3ee,#f4c978,#f2a794,#b9a6e6)}
 header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px}
