@@ -219,7 +219,7 @@ function renderShell() {
       var b = m.badge ? m.badge(t.id) : 0;
       return '<button class="tab' + (t.adm ? ' adm' : '') + (S.tab === t.id ? ' on' : '') + '" data-tab="' + esc(t.id) + '">' + esc(t.label) + (t.adm ? '<span class="atag">(' + esc(t.adm) + ')</span>' : '') + (b ? '<span class="badge">' + b + '</span>' : '') + '</button>';
     }, gen = allT.filter(function (t) { return !t.adm; }), adm = allT.filter(function (t) { return t.adm; });
-    sub = '<nav class="tabs sub"><div class="wrap"><span class="modname">' + esc((info.icon || '') + ' ' + (info.name || m.id)) + '</span>' + gen.map(tb).join('') +
+    sub = '<nav class="tabs sub"><div class="wrap"><span class="modname">' + esc((info.icon || '') + ' ' + (info.name || m.id)) + '</span>' + (allT.length === 1 ? '' : gen.map(tb).join('')) +
       (adm.length ? '<span class="brk"></span><span class="modname admname">⚙️ 管理</span>' + adm.map(tb).join('') : '') + '</div></nav>';
   }
   $('#app').innerHTML = '<header class="top"><div class="wrap"><div class="brand" data-nav="home"><div class="logo">📚</div><span class="t">' + esc(S.settings.SchoolName) + '</span></div>' +
