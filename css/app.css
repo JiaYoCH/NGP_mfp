@@ -205,3 +205,19 @@ nav.tabs.sub .tab.adm.on{background:var(--brand);border-color:var(--brand)}
 nav.tabs.sub .tab .atag{margin-left:4px;font-size:.85em;opacity:.75}
 .pdrag{flex:none;align-self:center;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;font-size:calc(22px*var(--fs,1));color:var(--muted);padding:6px 10px 6px 2px;line-height:1}
 .card.dragging{box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:.92;position:relative;z-index:5}
+/* ── 手機版：版面更緊湊，減少空白 ── */
+@media (max-width:560px){
+  header.top .wrap{flex-wrap:nowrap;align-items:center;min-height:0;padding-top:4px;padding-bottom:6px}
+  header.top .brand{flex:1 1 auto;min-width:0}
+  header.top .who{flex:none}
+  .acct-btn{max-width:7.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  nav.tabs .wrap{gap:6px;padding-top:6px;padding-bottom:6px}
+  .tab{padding:5px 11px;min-height:36px;font-size:calc(14px*var(--fs,1))}
+  nav.tabs.sub .tab{min-height:34px;padding:4px 10px;font-size:calc(13.5px*var(--fs,1))}
+  .hello{margin:0 0 10px}.hello h2{font-size:calc(20px*var(--fs,1))}
+  .mods{grid-template-columns:1fr;gap:10px}
+  .modcard{flex-direction:row;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;flex-wrap:wrap}
+  .modcard .ic{width:46px;height:46px;border-radius:14px;font-size:calc(26px*var(--fs,1))}
+  .modcard .nm{flex:1;font-size:calc(18px*var(--fs,1))}
+  .modcard .ds{flex:1 1 100%;font-size:calc(13.5px*var(--fs,1));margin-left:58px;margin-top:-4px}
+}
