@@ -826,7 +826,7 @@ function make(K) {
       devEdit: async function (f) { A.closeModal(); await C('deviceUpdate', { id: f.id.value, label: f.label.value, room: f.room.value }); A.refresh(); },
       devReg: async function (f) { var d = await C('deviceRegister', { label: f.label.value, room: f.room.value }); lsSet('ngp_dev', d.token); A.refresh(); },
       makeupSave: async function (f) { A.closeModal(); await C('sign', { shiftId: f.shiftId.value, kind: f.kind.value, makeup: true, reason: f.reason.value }); A.refresh(); },
-      subSave: async function (f) { var d = formData(f); A.closeModal(); await C('setSub', { shiftId: d.shiftId, subUserId: d.subUserId }); A.refresh(); },
+      subSave: async function (f) { var d = formData(f), sel = f.querySelector('select[name=subUserId]'), nm = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].text : ''; if (!d.subUserId) return; if (!await ask('確定由「' + nm + '」代課嗎？選錯的話，對方就要代這個班。', '確定代課')) return; A.closeModal(); await C('setSub', { shiftId: d.shiftId, subUserId: d.subUserId }); A.refresh(); },
       daySave: async function (f) {
         var d = formData(f); if (d.to < d.from) { toast('結束日期不能早於開始日期'); return; }
         if (HT.bad(d)) { toast('選「其他假別」時，請填寫假別名稱'); return; } await C('daySave', { type: d.type, from: d.from, to: d.to, note: d.note, name: d.name }); await loadDays(); A.renderView();
