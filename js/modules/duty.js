@@ -230,7 +230,7 @@ function make(K) {
     st.rollErr = '';
     try { var P = await Promise.all([Q('rollList', { date: st.rollDate }), holLoad(+st.rollDate.slice(0, 4)).catch(function () {})]); st.roll = P[0]; }
     catch (e) { st.roll = null; st.rollErr = e.message || '目前無法查看點名板'; }
-    if (st.roll && st.rollRoom === null) st.rollRoom = (!st.roll.isStaff && st.roll.myRooms.length === 1) ? st.roll.myRooms[0] : ''; // 老師預設只看自己今天上班的教室
+    if (st.roll && st.rollRoom === null) st.rollRoom = st.roll.myRooms.length === 1 ? st.roll.myRooms[0] : ''; // 預設直接選好自己今天上班的教室（主任也一樣，想看全部再改選「全部教室」）；今天排了兩間教室的人則先顯示全部，自己的教室排最前面
   }
   function viewRoll() {
     if (st.rollErr) return '<div class="note">' + esc(st.rollErr) + '</div>';
