@@ -538,19 +538,20 @@ function make(K) {
   function failBox(msg) { A.openModal('<h3>簽到失敗</h3><p>' + esc(msg) + '</p><div class="row" style="justify-content:flex-end"><button class="btn" data-act="mcancel">知道了</button></div>', { mcancel: function () { A.closeModal(); } }); }
   function geoNote(s) { if (!s) return ''; var bad = /無效|可疑|其他人|不同|第一次/.test(s); return '<div class="meta"' + (bad ? ' style="color:#c0392b"' : '') + '>' + esc(s) + '</div>'; }
   var signing = false;
+  async function geoFill(p) { // 向後台要驗證碼；校內電腦帶憑證、其他用手機定位（補打卡也用，只拿來註記校內／校外，不擋）
+    var dev = lsGet('ngp_dev');
+    var ch = await Q('geoChallenge', dev ? { device: dev } : {});
+    if (ch.mode === 'off') return;
+    if (dev && ch.deviceOk) { p.device = dev; return; }
+    if (dev) lsSet('ngp_dev', ''); // 憑證已被停用或失效，這台不再當校內電腦
+    toast('正在確認您在學校…（定位只用來檢查是否在學校，不記錄行蹤）');
+    try { var pos = await getPos(); p.geo = { nonce: ch.nonce, lat: pos.lat, lng: pos.lng, acc: pos.acc }; } catch (e) { /* 沒有定位資料：交給後台依模式處理 */ }
+  }
   async function geoSign(shiftId, kind) {
     if (signing) return; signing = true;
     try {
-      var dev = lsGet('ngp_dev'), p = { shiftId: shiftId, kind: kind, bid: browserId() };
-      var ch = await Q('geoChallenge', dev ? { device: dev } : {});
-      if (ch.mode !== 'off') {
-        if (dev && ch.deviceOk) p.device = dev;
-        else {
-          if (dev) lsSet('ngp_dev', ''); // 憑證已被停用或失效，這台不再當校內電腦
-          toast('正在確認您在學校…（定位只在簽到時檢查是否在學校，不記錄行蹤）');
-          try { var pos = await getPos(); p.geo = { nonce: ch.nonce, lat: pos.lat, lng: pos.lng, acc: pos.acc }; } catch (e) { /* 沒有定位資料：交給後台依模式處理 */ }
-        }
-      }
+      var p = { shiftId: shiftId, kind: kind, bid: browserId() };
+      await geoFill(p);
       var d = await A.call(K.id + '.sign', p);
       A.refresh(); return d;
     } catch (e) {
@@ -825,7 +826,7 @@ function make(K) {
       rsClearGo: async function (f) { var d = formData(f); A.closeModal(); await C('rollClear', { confirm: d.confirm }); },
       devEdit: async function (f) { A.closeModal(); await C('deviceUpdate', { id: f.id.value, label: f.label.value, room: f.room.value }); A.refresh(); },
       devReg: async function (f) { var d = await C('deviceRegister', { label: f.label.value, room: f.room.value }); lsSet('ngp_dev', d.token); A.refresh(); },
-      makeupSave: async function (f) { A.closeModal(); await C('sign', { shiftId: f.shiftId.value, kind: f.kind.value, makeup: true, reason: f.reason.value }); A.refresh(); },
+      makeupSave: async function (f) { var p = { shiftId: f.shiftId.value, kind: f.kind.value, makeup: true, reason: f.reason.value, bid: browserId() }; A.closeModal(); try { await geoFill(p); } catch (e) { /* 取不到定位也能補打卡，後面會註記「無定位資料」 */ } await C('sign', p); A.refresh(); },
       subSave: async function (f) { var d = formData(f), sel = f.querySelector('select[name=subUserId]'), nm = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].text : ''; if (!d.subUserId) return; if (!await ask('確定由「' + nm + '」代課嗎？選錯的話，對方就要代這個班。', '確定代課')) return; A.closeModal(); await C('setSub', { shiftId: d.shiftId, subUserId: d.subUserId }); A.refresh(); },
       daySave: async function (f) {
         var d = formData(f); if (d.to < d.from) { toast('結束日期不能早於開始日期'); return; }
