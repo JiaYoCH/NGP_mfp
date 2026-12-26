@@ -169,7 +169,7 @@ function make(K) {
   // ───────── 今日簽到 ─────────
   function viewToday() {
     var o = st.ov; if (!o) return emptyMsg('載入中…');
-    var wins = K.id === 'asc' ? '課後班 ' + o.windows['1H'].open + ' 起才能簽到；1H 要在 ' + o.windows['1H'].end + ' 前、2H 要在 ' + o.windows['2H'].end + ' 前簽到，超過就要「補打卡」。下班（1H ' + o.windows['1H'].outFrom + '、2H ' + o.windows['2H'].outFrom + '）以後要記得簽退，忘記請用「補簽退」。'
+    var wins = K.id === 'asc' ? '課後班 ' + o.windows['1H'].open + ' 起才能簽到；1H 要在 ' + o.windows['1H'].end + ' 前、2H 要在 ' + o.windows['2H'].end + ' 前簽到，超過就要「補打卡」。下班（1H ' + (o.windows['1H'].off || o.windows['1H'].outFrom) + '、2H ' + (o.windows['2H'].off || o.windows['2H'].outFrom) + '）時要記得簽退' + (o.windows['2H'].off && o.windows['2H'].outFrom < o.windows['2H'].off ? '（1H ' + o.windows['1H'].outFrom + '、2H ' + o.windows['2H'].outFrom + ' 起就可以簽退，視為準時）' : '') + '，忘記請用「補簽退」。'
       : '上班日 ' + o.windows['全日'].open + ' 起可以簽到、' + o.windows['全日'].outFrom + ' 以後簽退；超過時間或忘記打卡，請用「補打卡」。';
     var mine = o.mine, t = mine.filter(function (v) { return v.Date === o.today; });
     var need = mine.filter(function (v) { return (v.Date < o.today || v.canMakeupOut) && (v.canMakeupIn || v.canMakeupOut || /被退回/.test(v.State)); });
@@ -463,6 +463,8 @@ function make(K) {
       return '<tr><td><b>' + esc(s.Name) + '</b></td><td>' + s.total + '</td><td>' + s.signed + '</td><td>' + s.makeup + '</td><td' + (s.missed ? ' style="color:#c0392b;font-weight:800"' : '') + '>' + s.missed + '</td>' + (K.id === 'vac' ? '<td>' + s.late + '</td>' : '') + (K.needOut ? '<td' + (s.noOut ? ' style="color:#c0392b;font-weight:800"' : '') + '>' + (s.noOut || 0) + '</td>' : '') + '</tr>';
     }).join('') + '</table></div>' : emptyMsg(r.summary.length ? '找不到符合的人員' : '這段期間沒有排班');
   }
+  // 課後班：下班前幾分鐘內簽退視為準時（後台還沒更新時不會傳回，就不顯示）
+  function offEarly() { var n = K.id === 'asc' && st.rec ? Number(st.rec.offEarly) : 0; return n > 0 ? n : 0; }
   function recFiltered() { var q = recQ(); return st.rec.rows.filter(function (x) { return (!q || x.SignerName.toLowerCase().indexOf(q) >= 0 || x.Name.toLowerCase().indexOf(q) >= 0) && (!st.rs || x.State.indexOf(st.rs) >= 0 || (st.rs === '補打卡' && (x.InMode === '補打卡' || x.OutMode === '補打卡'))); }); }
   function failsView() {
     var L = st.fails || [];
@@ -803,9 +805,10 @@ function make(K) {
         });
         var f = st.rec.from.replace(/-/g, '/'), t = st.rec.to.replace(/-/g, '/');
         var heads = K.needOut ? ['日期', '時段', '教室', '簽到', '簽退', '時數', '備註'] : ['日期', '時段', '教室', '簽到', '時數', '備註'], used = {};
+        var ruleNote = offEarly() ? [['※ 依規定，下班前 ' + offEarly() + ' 分鐘內簽退視為準時，時數依排班時段計算。'], []] : [];
         var sheets = groups.map(function (g) {
           var nm = String(g.name).replace(/[\\\/\?\*\[\]:]/g, '').slice(0, 28) || '人員', k = nm, c = 1; while (used[k]) k = nm + (++c); used[k] = 1;
-          var rows = [[(A.S.settings && A.S.settings.SchoolName) || ''], [K.name.replace(/簽到$/, '') + '簽到確認表'], ['姓名：' + g.name + '　　期間：' + f + ' ～ ' + t], [], heads].concat(g.rows, [[], [g.total], [], ['以上簽到紀錄經本人核對無誤。'], [], ['教師簽名：＿＿＿＿＿＿＿＿＿＿　　日期：＿＿＿＿年＿＿月＿＿日'], [], ['主任核章：＿＿＿＿＿＿＿＿＿＿']]);
+          var rows = [[(A.S.settings && A.S.settings.SchoolName) || ''], [K.name.replace(/簽到$/, '') + '簽到確認表'], ['姓名：' + g.name + '　　期間：' + f + ' ～ ' + t], [], heads].concat(g.rows, [[], [g.total], []].concat(ruleNote, [['以上簽到紀錄經本人核對無誤。'], [], ['教師簽名：＿＿＿＿＿＿＿＿＿＿　　日期：＿＿＿＿年＿＿月＿＿日'], [], ['主任核章：＿＿＿＿＿＿＿＿＿＿']]));
           return { name: k, rows: rows, opt: { hdr: 4, w0: 4, w1: 4 + g.rows.length } };
         });
         downloadXlsx(K.name.replace(/簽到$/, '') + '簽到確認表_' + st.rec.from + '_' + st.rec.to + '.xlsx', sheets);
