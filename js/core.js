@@ -141,15 +141,31 @@ function acctPut(tok, snap) { // 記錄／更新這位老師；同一人重複�
   var a = acctList().filter(function (x) { return x.tok !== tok && !(u && acctUser(x).UserID === u.UserID); }); a.unshift({ tok: tok, snap: snap }); acctSave(a);
 }
 function acctDrop(tok) { acctSave(acctList().filter(function (x) { return x.tok !== tok; })); }
-function serverLogout(tok) { try { fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'logout', token: tok, params: {} }), keepalive: true }).catch(function () {}); } catch (e) {} }
+function serverLogout(tok) { if (!tok || String(tok).indexOf('locked:') === 0) return; try { fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'logout', token: tok, params: {} }), keepalive: true }).catch(function () {}); } catch (e) {} }
 function reloadNow() { try { sessionStorage.setItem('ngp_nowel', '1'); } catch (e) {} location.reload(); }
-function switchTo(x) { store('tok', x.tok); store('meSnap', x.snap); reloadNow(); }
-// 目前這位不能再用（登出或逾時）：有其他人就切到下一位，沒有就回登入頁
+// 主任、後台管理員、創建者：換成別人使用時，這台電腦不保留他們的登入憑證（只留名字），要再進入就得重新輸入密碼
+function isPriv(u) { return !!u && (u.Role === 0 || u.Role === 1 || u.Title === '主任'); }
+function lockPriv(keepTok) {
+  acctSave(acctList().map(function (x) {
+    var u = acctUser(x); if (x.locked || x.tok === keepTok || !isPriv(u)) return x;
+    serverLogout(x.tok); return { tok: 'locked:' + u.UserID, snap: x.snap, locked: true };
+  }));
+}
+function switchTo(x) { lockPriv(x.tok); store('tok', x.tok); store('meSnap', x.snap); reloadNow(); }
+function pickAcct(x) { if (x.locked || isPriv(acctUser(x))) askAcctPw(x); else switchTo(x); }
+function askAcctPw(x) {
+  var u = acctUser(x);
+  openModal('<h3>請輸入「' + esc(u.Name) + '」的密碼</h3><p class="muted" style="margin-top:0">主任、後台管理員與創建者的帳號，切換時要輸入密碼。</p><form data-submit="acctPw"><input type="hidden" name="uid" value="' + esc(u.UserID) + '">' +
+    (u.LoginName ? '<input type="hidden" name="loginName" value="' + esc(u.LoginName) + '">' : field('帳號', 'loginName', '', { req: true, max: 20, ac: 'username' })) +
+    field('密碼', 'password', '', { type: 'password', req: true, ac: 'current-password' }) + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">取消</button><button class="btn">進入</button></div></form>', { mclose: closeModal });
+  var p = $('#modal-root input[name=password]'); if (p) p.focus();
+}
+// 目前這位不能再用（登出或逾時）：一律停下來。還有其他人登入就顯示「請選擇使用者」，沒有就回登入頁；不會自動換成別人
 function leaveCurrent(msg) {
   var cur = S.token; if (cur) acctDrop(cur);
   _bcQ = []; if (_bcShown) { closeModal(); _bcShown = ''; }
-  var rest = acctList(); S.token = null; S.user = null; store('tok', null); store('meSnap', null);
-  if (rest.length) { switchTo(rest[0]); return; }
+  S.token = null; S.user = null; if (!cur || store('tok') === cur) { store('tok', null); store('meSnap', null); }
+  try { sessionStorage.setItem('ngp_pick', '1'); } catch (e) {} // 別的分頁可能正由另一位使用：這一頁仍要停在選擇畫面
   if (msg) store('ngp_msg', msg);
   WELCOMED = false; location.reload();
 }
@@ -170,7 +186,7 @@ function idleMinutes() { var m = Number((window.APP_CONFIG || {}).IDLE_MINUTES);
 function idleText() { var m = idleMinutes(); return m % 60 === 0 ? (m / 60) + ' 小時' : m + ' 分鐘'; }
 function idleMark() { store('ngp_act', String(Date.now())); }
 function idleCheck() {
-  if (!S.token || !S.user) return;
+  if ((!S.token || !S.user) && !acctList().length) return;
   var last = Number(store('ngp_act') || 0);
   if (last && Date.now() - last > idleMinutes() * 60000) logoutAll('已超過 ' + idleText() + '沒有操作，為了保護資料已自動登出，請重新登入。');
 }
@@ -183,7 +199,14 @@ function renderLogin(msg) {
     (msg ? '<div class="note bad" style="margin-bottom:12px">' + esc(msg) + '</div>' : '') +
     field('帳號', 'loginName', '', { req: true, ac: 'username', max: 20 }) + field('密碼', 'password', '', { type: 'password', req: true, ac: 'current-password' }) +
     '<button class="btn" style="width:100%">登入</button>' + (S.adding ? '<p style="text-align:center;margin:12px 0 0"><button type="button" class="btn ghost" data-act="acctCancel">取消，回到原本的使用者</button></p>' : '') +
+    (!S.adding && !S.token && acctList().length ? '<p style="text-align:center;margin:12px 0 0"><button type="button" class="btn ghost" data-act="toPicker">回到選擇使用者</button></p>' : '') +
     '<p style="text-align:center;margin:14px 0 0"><button type="button" class="btn link" data-act="toActivate">第一次使用或忘記密碼？用「啟用碼」設定</button></p></form></div></div>';
+}
+function renderPicker(msg) {
+  closeModal(); document.title = S.settings.SchoolName;
+  $('#app').innerHTML = '<div class="wrap"><div class="login">' + brandHero() + '<div class="card"><h3>請選擇使用者</h3>' + (msg ? '<div class="note bad" style="margin-bottom:12px">' + esc(msg) + '</div>' : '') +
+    acctList().map(function (x) { var u = acctUser(x); return '<button type="button" class="acct-it" style="border:1.5px solid var(--line);margin-bottom:8px" data-act="acctPick" data-tok="' + esc(x.tok) + '"><span class="ck">' + (isPriv(u) ? '🔒' : '') + '</span><span><b>' + esc(u.Name || '') + '</b><small>' + esc([u.Class, ROLE[u.Role], isPriv(u) ? '需要密碼' : ''].filter(Boolean).join(' · ')) + '</small></span></button>'; }).join('') +
+    '<button type="button" class="btn" style="width:100%;margin-top:6px" data-act="pickLogin">用其他帳號登入</button><p style="text-align:center;margin:14px 0 0"><button type="button" class="btn link" data-act="logoutAll">全部登出</button></p></div></div></div>';
 }
 function renderActivate1() {
   $('#app').innerHTML = '<div class="wrap"><div class="login">' + brandHero() + '<form class="card" data-submit="checkCode"><h3>輸入啟用碼</h3><p class="muted" style="margin-top:0">啟用碼由管理者提供（例如 AB12-CD34）。第一次使用或忘記密碼時，都用它來設定新密碼。</p>' +
@@ -416,7 +439,9 @@ var actions = {
   toActivate: renderActivate1, toLogin: function () { renderLogin(); },
   acctCancel: function () { S.adding = false; reloadNow(); },
   acctMenu: function () { var m = $('#acctMenu'); if (m) m.hidden = !m.hidden; },
-  acctSwitch: function (el) { var x = acctList().filter(function (a) { return a.tok === el.dataset.tok; })[0]; if (x && x.tok !== S.token) switchTo(x); else { var m = $('#acctMenu'); if (m) m.hidden = true; } },
+  acctSwitch: function (el) { var x = acctList().filter(function (a) { return a.tok === el.dataset.tok; })[0]; if (x && x.tok !== S.token) pickAcct(x); else { var m = $('#acctMenu'); if (m) m.hidden = true; } },
+  acctPick: function (el) { var x = acctList().filter(function (a) { return a.tok === el.dataset.tok; })[0]; if (x) pickAcct(x); else renderPicker(); },
+  pickLogin: function () { renderLogin(); }, toPicker: function () { renderPicker(); },
   acctAdd: function () { S.adding = true; renderLogin(); },
   logoutAll: function () { logoutAll(); },
   logout: async function () { var t = S.token; if (t) serverLogout(t); leaveCurrent(); },
@@ -446,8 +471,13 @@ var actions = {
 var submits = {
   login: async function (f) {
     var d = formData(f), r = await call('login', { loginName: d.loginName, password: d.password });
-    if (S.adding) { var j = JSON.stringify({ user: r.user, settings: r.settings, modules: r.modules || [] }); acctPut(r.token, j); store('tok', r.token); store('meSnap', j); reloadNow(); return; }
+    if (S.adding) { var j = JSON.stringify({ user: r.user, settings: r.settings, modules: r.modules || [] }); acctPut(r.token, j); lockPriv(r.token); store('tok', r.token); store('meSnap', j); reloadNow(); return; }
     await enter(r);
+  },
+  acctPw: async function (f) { // 不走 call()：密碼打錯時只在這裡提示，不影響目前的使用者
+    var d = formData(f), r; busy(true);
+    try { r = await api('login', { loginName: d.loginName, password: d.password }); } catch (e) { toast(e.message, 'err'); var p = f.querySelector('[name=password]'); if (p) { p.value = ''; p.focus(); } return; } finally { busy(false); }
+    var j = JSON.stringify({ user: r.user, settings: r.settings, modules: r.modules || [] }); acctPut(r.token, j); switchTo({ tok: r.token, snap: j });
   },
   checkCode: async function (f) { var d = formData(f); renderActivate2(await call('checkCode', { code: d.code }), d.code); },
   activate: async function (f) { var r = await call('activate', formData(f)); toast('帳號已設定完成，歡迎使用！'); await enter(r); },
@@ -570,8 +600,9 @@ var _lastMark = 0; ['click', 'keydown', 'touchstart', 'scroll', 'mousemove'].for
 setInterval(idleCheck, 30000); document.addEventListener('visibilitychange', function () { if (!document.hidden) idleCheck(); });
 window.addEventListener('load', async function () {
   pingApi();
-  var tok = store('tok'), snap = null;
-  if (tok) { var la = Number(store('ngp_act') || 0); if (la && Date.now() - la > idleMinutes() * 60000) { logoutAll('已超過 ' + idleText() + '沒有操作，為了保護資料已自動登出，請重新登入。'); return; } }
+  var tok = store('tok'), snap = null, pick = false; try { pick = sessionStorage.getItem('ngp_pick') === '1'; sessionStorage.removeItem('ngp_pick'); } catch (e) {}
+  if (tok || acctList().length) { var la = Number(store('ngp_act') || 0); if (la && Date.now() - la > idleMinutes() * 60000) { logoutAll('已超過 ' + idleText() + '沒有操作，為了保護資料已自動登出，請重新登入。'); return; } }
+  if (pick && acctList().length) tok = null; else if (tok) lockPriv(tok);
   if (tok) { try { snap = JSON.parse(store('meSnap') || 'null'); } catch (e) { snap = null; } }
   if (tok && snap && snap.user && snap.settings) {
     S.token = tok; S.user = snap.user; S.settings = snap.settings; S.modules = snap.modules || [];
@@ -591,6 +622,6 @@ window.addEventListener('load', async function () {
     try { var d = await api('me'); S.user = d.user; S.settings = d.settings; S.modules = d.modules || []; saveSnap(); await go('home'); showWelcome(); return; }
     catch (e) { if (acctList().length) { leaveCurrent(); return; } S.token = null; store('tok', null); }
   }
-  renderLogin(store('ngp_msg') || ''); store('ngp_msg', null);
+  var m0 = store('ngp_msg') || ''; store('ngp_msg', null); if (acctList().length) { lockPriv(null); renderPicker(m0); } else renderLogin(m0);
 });
 })();
