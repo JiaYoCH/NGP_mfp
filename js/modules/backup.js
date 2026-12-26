@@ -10,8 +10,9 @@ function C(a, p) { return A.call('backup.' + a, p || {}); }
 function fmt(s) { return s ? String(s).slice(0, 16).replace(/-/g, '/') : ''; }
 function link(u, t) { return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(t || '開啟備份檔') + '</a>' : ''; }
 function counts(s) { try { var o = JSON.parse(s || '{}'); return Object.keys(o).map(function (k) { return k + ' ' + o[k]; }).join('、'); } catch (e) { return ''; } }
+function partsText(g) { return g.parts.map(function (x) { return x.name + ' ' + x.count + ' 筆'; }).join('、'); }
 function done(r) {
-  A.openModal('<h3>完成</h3><p>' + esc(r.message) + '</p>' + (r.url ? '<p>' + link(r.url, '👉 開啟備份檔') + '</p>' : '') + '<div class="row" style="justify-content:flex-end"><button class="btn" data-act="mclose">好</button></div>', { mclose: function () { A.closeModal(); A.refresh(); } });
+  A.openModal('<h3>完成</h3><p>' + esc(r.message) + '</p>' + (r.place ? '<p><b>備份檔放在：</b>' + esc(r.place) + '<br><b>檔名：</b>' + esc(r.file) + '</p>' : '') + (r.url ? '<p>' + link(r.url, '👉 開啟備份檔') + '</p>' : '') + '<div class="row" style="justify-content:flex-end"><button class="btn" data-act="mclose">好</button></div>', { mclose: function () { A.closeModal(); A.refresh(); } });
 }
 function printHtml(items, d) {
   var h = '<!doctype html><meta charset="utf-8"><title>傳閱紀錄</title><style>body{font:14px/1.6 sans-serif;margin:24px;color:#000}h1{font-size:20px}h2{font-size:16px;margin:18px 0 4px;border-bottom:1px solid #999}table{border-collapse:collapse;width:100%;margin:6px 0}td,th{border:1px solid #999;padding:4px 8px;text-align:left;vertical-align:top}.m{color:#444;font-size:12px}.b{white-space:pre-wrap;margin:4px 0}section{page-break-inside:avoid}</style>' +
@@ -43,9 +44,9 @@ A.registerModule({
     }
     if (tab === 'clean') {
       if (!d) return emptyMsg('載入中…');
-      return '<div class="muted" style="margin-bottom:10px">按下後，系統會先把資料備份成一個試算表檔（存在你的雲端硬碟），確認筆數一致後才清空。備份失敗時資料不會被動到。</div>' +
+      return '<div class="muted" style="margin-bottom:10px">按下後，系統會先把資料備份成一個試算表檔，確認筆數一致後才清空。備份失敗時資料不會被動到。清空排班時，簽到紀錄會放進同一個備份檔，一起清空。' + (d.place ? '<br>📁 備份檔放在：<b>' + esc(d.place) + '</b>；之後也可以從「備份紀錄」分頁開啟。' : '') + '</div>' +
         d.groups.map(function (g) {
-          return '<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>' + esc(g.name) + '</b><div class="meta">目前 ' + g.count + ' 筆' + (g.pending ? '　<span style="color:#b45309">⚠ 有 ' + g.pending + ' 筆補打卡待核可</span>' : '') + (g.sensitive ? '　<span style="color:#b91c1c">含學生個資，備份檔請妥善保管</span>' : '') + '</div></div>' +
+          return '<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>' + esc(g.name) + '</b><div class="meta">目前 ' + (g.parts && g.parts.length > 1 ? partsText(g) : g.count + ' 筆') + (g.pending ? '　<span style="color:#b45309">⚠ 有 ' + g.pending + ' 筆補打卡待核可</span>' : '') + (g.sensitive ? '　<span style="color:#b91c1c">含學生個資，備份檔請妥善保管</span>' : '') + '</div></div>' +
             '<button class="btn ghost sm" data-act="clear" data-g="' + esc(g.id) + '"' + (g.count ? '' : ' disabled') + '>備份並清空</button></div></div>';
         }).join('');
     }
@@ -66,7 +67,7 @@ A.registerModule({
       var g = (st.d.groups || []).filter(function (x) { return x.id === el.dataset.g; })[0]; if (!g) return;
       var ignore = false;
       if (g.pending) { if (!await ask('「' + g.name + '」還有 ' + g.pending + ' 筆補打卡尚未核可或退回，清空後就無法審核了。仍要繼續嗎？', '仍要繼續')) return; ignore = true; }
-      if (!await ask('確定要備份並清空「' + g.name + '」（' + g.count + ' 筆）嗎？備份成功後，這些資料會從系統移除。', '備份並清空')) return;
+      if (!await ask('確定要備份並清空「' + g.name + '」（' + (g.parts && g.parts.length > 1 ? partsText(g) : g.count + ' 筆') + '）嗎？備份成功後，這些資料會從系統移除' + (/_shifts$/.test(g.id) ? '，還沒到日期的班也會一起清掉' : '') + '。', '備份並清空')) return;
       done(await C('run', { group: g.id, confirm: true, ignorePending: ignore }));
     },
     print: function () {
